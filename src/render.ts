@@ -1,11 +1,19 @@
+import {createHarborGround} from './harbor-ground';
+import {CombatFx} from './combat-fx';
+import {AbilityAim} from './ability-aim';
+import {DamageNumbers} from './damage-numbers';
+import {createLaneMinionArt} from './lane-minion-art';
 import {HeroShowcase} from './hero-showcase';
 import {loadArenaTower} from './arena-tower';
+import {batchStaticArena} from './static-arena';
 import {ProjectileView} from './projectile-view';
 import {Locomotion,gaitRate,smoothing} from './locomotion';
 import * as THREE from 'three';
 import {QUALITY,type Quality} from './settings';
 import {HeroModels,type ModelInstance} from './model-assets';
-import type { Renderer, State, Unit, Effect, Hero } from './contracts';
+import type {CastAim, Projectile, Renderer, State, Unit, Hero} from './contracts';
+import {PROJECTILE_RULES} from './projectiles';
+import {FROST_AREA_RULES,isProjectileCast} from './sim';
 
 // Original, procedural arena art. All geometry is local to this prototype.
 export function createRenderer(container: HTMLElement,quality:Quality='balanced'): Renderer {
@@ -31,17 +39,15 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
   const colors = { blue: 0x4edcff, purple: 0xff688e, gold: 0xd6b573, stone: 0x53606a, dark: 0x24343f };
   const mats = new Map<string, THREE.MeshStandardMaterial>();
   const geometries: THREE.BufferGeometry[] = [];
+  let buildingArena = true;
+  const arenaMeshes: THREE.Mesh<THREE.BufferGeometry, THREE.Material>[] = [];
   function geo<T extends THREE.BufferGeometry>(g: T): T { geometries.push(g); return g; }
   const cube = geo(new THREE.BoxGeometry(1, 1, 1));
-  const ball = geo(new THREE.SphereGeometry(1, 12, 8));
   const cone = geo(new THREE.ConeGeometry(1, 1, 6));
   const cylinder = geo(new THREE.CylinderGeometry(1, 1, 1, 10));
   const crystalGeo = geo(new THREE.OctahedronGeometry(1, 0));
   const plane = geo(new THREE.PlaneGeometry(1, 1));
   const ringGeometries = new Map<string, THREE.RingGeometry>();
-  const bowGeometry = geo(new THREE.TorusGeometry(.56, .055, 6, 20, Math.PI * 1.4));
-  const shieldGeometry = geo(new THREE.CylinderGeometry(.63, .48, .15, 6));
-  const enamelGeometry = geo(new THREE.CylinderGeometry(.51, .4, .17, 6));
   const haloGeometry = geo(new THREE.TorusGeometry(1.3, .055, 6, 48));
   function mat(color: number, metalness = .12, roughness = .75, glow = 0): THREE.MeshStandardMaterial {
     const key = `${color}/${metalness}/${roughness}/${glow}`;
@@ -49,10 +55,9 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
     return mats.get(key)!;
   }
   function mesh(parent: THREE.Object3D, g: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) {
-    const m = new THREE.Mesh(g, material); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+    const m = new THREE.Mesh(g, material); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; m.receiveShadow = true; parent.add(m); if (buildingArena) arenaMeshes.push(m); return m;
   }
   function box(p: THREE.Object3D, c: number, x: number, y: number, z: number, sx: number, sy: number, sz: number) { return mesh(p, cube, mat(c), x, y, z, sx, sy, sz); }
-  function orb(p: THREE.Object3D, c: number, x: number, y: number, z: number, sx: number, sy = sx, sz = sx, glow = 0) { return mesh(p, ball, mat(c, .2, .6, glow), x, y, z, sx, sy, sz); }
   function cyl(p: THREE.Object3D, c: number, x: number, y: number, z: number, radius: number, height: number) { return mesh(p, cylinder, mat(c), x, y, z, radius, height, radius); }
   function ring(p: THREE.Object3D, c: number, radius: number, width: number, y: number, glow = .6) {
     const key = `${radius}/${width}`;
@@ -66,61 +71,66 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
   sun.shadow.normalBias = .055; sun.shadow.bias = -.0003; scene.add(sun);
   const rim = new THREE.DirectionalLight(0x7aabff, 2); rim.position.set(12, 8, -20); scene.add(rim);
 
-  // Raised stone causeway, weathered pavers, and wooded ravine banks.
-  box(scene, 0x1c3034, 0, -1.25, 0, 90, 2, 39);
-  box(scene, 0x3d4b50, 0, -.37, 0, 77, .68, 18.2);
-  box(scene, 0x3a4d49, 0, -.42, -13, 90, .6, 9);
-  box(scene, 0x334640, 0, -.42, 13, 90, .6, 9);
+  // The landing and the water share the same horizon. Keep the floor flush
+  // with the picking plane so ability decals never vanish inside the plaza.
+  const groundArt = createHarborGround();
+  const water = mat(0xcdddeb,.07,.67);
+  water.map = groundArt.water;
+  const paving = mat(0xe1dad2,.04,.9);
+  paving.map = groundArt.paving;
+  mesh(scene,plane,water,0,-.83,0,128,96).rotation.x = -Math.PI / 2;
+  mesh(scene,plane,paving,0,0,0,78,18).rotation.x = -Math.PI / 2;
+  box(scene, 0x253a47, 0, -.58, 0, 78, 1.12, 18.1);
   const matrix = new THREE.Matrix4(); const position = new THREE.Vector3(); const quaternion = new THREE.Quaternion(); const scale = new THREE.Vector3();
   let seed = 73531;
   function random() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
-  const tiles = new THREE.InstancedMesh(cube, mat(0x70797a, .05, .95), 1260);
-  let ti = 0;
-  for (let x = -37; x <= 37; x += 1.5) for (let z = -7.9; z <= 7.9; z += .67) {
-    position.set(x + ((Math.round(z / .67) % 2) ? .7 : 0), -.065 + random() * .03, z);
-    quaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, (random() - .5) * .04);
-    scale.set(1.39, .14, .58); matrix.compose(position, quaternion, scale); tiles.setMatrixAt(ti, matrix);
-    tiles.setColorAt(ti++, new THREE.Color().setHSL(.105 + random() * .035, .075, .31 + random() * .11));
-  }
-  tiles.count = ti; tiles.receiveShadow = true; scene.add(tiles);
   for (const z of [-8.75, 8.75]) {
-    box(scene, 0x8a8e80, 0, .06, z, 77, .24, .55);
-    box(scene, 0xa09164, 0, .19, z + Math.sign(z) * .19, 76, .09, .07);
-    for (let x = -36; x <= 36; x += 3.8) { const cap = box(scene, 0x6b7771, x, .23, z, .7, .44, .8); cap.rotation.y = .08; }
+    box(scene, 0x526171, 0, .06, z, 78, .24, .55);
+    box(scene, 0xa09164, 0, .19, z + Math.sign(z) * .19, 77, .09, .07);
+    for (let x = -38; x <= 38; x += 3.8) {
+      box(scene, 0x485969, x, -.12, z, .84, 1, 1.12);
+      box(scene, 0x86795e, x, .39, z, .88, .12, 1.16);
+    }
   }
-  const plaza = new THREE.Group(); scene.add(plaza);
-  mesh(plaza, cylinder, mat(0x45535b), 0, .015, 0, 5.5, .19, 5.5);
-  ring(plaza, 0xa69570, 5.3, .09, .12, .04); ring(plaza, 0x8b8b7e, 4.8, .045, .12, 0);
-  ring(plaza, 0xb4aa85, 2.35, .075, .125, .08);
-  for (let i = 0; i < 8; i++) {
-    const a = i * Math.PI / 4;
-    const mark = box(plaza, 0xa89b77, Math.sin(a) * 3.6, .13, Math.cos(a) * 3.6, .09, .03, 1.55); mark.rotation.y = a;
-  }
-  const rune = mesh(plaza, crystalGeo, mat(0xa8ad97, .1, .8), 0, .12, 0, 1.1, .035, 1.1); rune.rotation.y = Math.PI / 4;
-  // Chunky, original foliage silhouettes, built in batches to keep the scene inexpensive.
+  // Layered evergreen islets break up the banks without one draw per tree.
   const foliageGeo = geo(new THREE.IcosahedronGeometry(1, 0));
-  const leaves = new THREE.InstancedMesh(foliageGeo, mat(0x294d43), 360);
-  const rocks = new THREE.InstancedMesh(foliageGeo, mat(0x536268), 170);
+  const leaves = new THREE.InstancedMesh(cone, mat(0xffffff,.01,1), 288);
+  const rocks = new THREE.InstancedMesh(foliageGeo, mat(0xffffff,.02,.94), 240);
   let li = 0, ri = 0;
-  for (let i = 0; i < 80; i++) {
-    const x = -43 + random() * 86; const z = (i % 2 ? -1 : 1) * (11 + random() * 7); const h = 2.6 + random() * 4.2;
-    const trunk = cyl(scene, 0x39433c, x, h * .28, z, .16 + random() * .17, h * .6); trunk.rotation.z = (random() - .5) * .14;
-    for (let j = 0; j < 3; j++) {
-      position.set(x + (random() - .5) * 1.5, h * (.55 + j * .12), z + (random() - .5) * 1.5);
-      scale.set(1.4 + random() * .8, 1.3 + random(), 1.3 + random()); quaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, random() * 6);
-      matrix.compose(position, quaternion, scale); leaves.setMatrixAt(li, matrix); leaves.setColorAt(li++, new THREE.Color().setHSL(.39 + random() * .05, .21 + random() * .1, .15 + random() * .07));
+  const tint = new THREE.Color();
+  for (let i = 0; i < 24; i++) {
+    const bank = i % 2 ? -1 : 1;
+    const bx = -44 + Math.floor(i/2) * 8 + random() * 4;
+    const bz = bank * (12 + random() * 6);
+    for (let j = 0; j < 10; j++) {
+      const x = bx + (random() - .5) * 6;
+      const z = bz + (random() - .5) * 3.8;
+      const height = .45 + random() * 1.2;
+      position.set(x, -.53, z);
+      scale.set(1 + random() * 1.5, height, 1.13 + random());
+      quaternion.setFromEuler(new THREE.Euler(random()*.32,random()*6,random()*.32));
+      matrix.compose(position, quaternion, scale); rocks.setMatrixAt(ri, matrix);
+      rocks.setColorAt(ri++, tint.setHSL(.52 + random()*.07, .21, .062 + random()*.074));
+      if (j >= 4) continue;
+      const h = 2.2 + random() * (bank === 1 ? 1.8 : 4.2);
+      const floor = height * .75 - .53;
+      const hue = .415 + random() * .09, width = h * (.23 + random()*.14);
+      cyl(scene, 0x39433c, x, floor, z, .14, 1.65);
+      for (let k = 0; k < 3; k++) {
+        const radius = width * (1-k*.23);
+        position.set(x, floor + h * (.33 + k*.225), z);
+        scale.set(radius,h*(.43 + k*.035),radius*.94);
+        quaternion.setFromEuler(new THREE.Euler((random()-.5)*.16,random()*6,(random()-.5)*.16));
+        matrix.compose(position, quaternion, scale); leaves.setMatrixAt(li, matrix);
+        leaves.setColorAt(li++, tint.setHSL(hue, .48, .036 + k*.023 + random()*.011));
+      }
     }
   }
   leaves.count = li; leaves.castShadow = true; leaves.receiveShadow = true; scene.add(leaves);
-  for (let i = 0; i < 160; i++) {
-    position.set(-43 + random() * 86, random() * .35, (i % 2 ? -1 : 1) * (9.6 + random() * 9));
-    scale.set(.35 + random() * 1.1, .3 + random() * .9, .4 + random()); quaternion.setFromEuler(new THREE.Euler(random(), random() * 6, random()));
-    matrix.compose(position, quaternion, scale); rocks.setMatrixAt(ri++, matrix);
-  }
   rocks.count = ri; rocks.castShadow = true; rocks.receiveShadow = true; scene.add(rocks);
   for (const x of [-29, -15, 15, 29]) for (const z of [-9.4, 9.4]) {
     const p = new THREE.Group(); p.position.set(x, 0, z); scene.add(p);
-    cyl(p, 0x3e5059, 0, .45, 0, .5, .9); cyl(p, 0xb39d68, 0, .9, 0, .38, .16);
+    cyl(p, 0x3e5059, 0, 0, 0, .58, 1.8); cyl(p, 0xb39d68, 0, .9, 0, .38, .16);
     const lamp = mesh(p, crystalGeo, mat(x < 0 ? colors.blue : colors.purple, .3, .25, 1.7), 0, 1.36, 0, .24, .5, .24); lamp.rotation.y = Math.PI / 4;
   }
   for (const sign of [-1, 1]) {
@@ -133,8 +143,11 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       mesh(p, crystalGeo, mat(sign < 0 ? colors.blue : colors.purple, .5, .3, 1), 0, 4.25, 0, .5, .85, .5);
     }
   }
+  buildingArena = false;
+  geometries.push(...batchStaticArena(scene, arenaMeshes));
+  arenaMeshes.length = 0;
 
-  interface Visual { positionEpoch?:number; wasAlive:boolean; speed:number; stride:number; locomotion:Locomotion; actionSequence?:number; model?:ModelInstance; root: THREE.Group; body: THREE.Group; bar: THREE.Group; health: THREE.Mesh; mana?: THREE.Mesh; weapon?: THREE.Group; glow?: THREE.Object3D; facing: number; kind: string; hero: Hero; }
+  interface Visual { vault?:{x:number;z:number;age:number}; positionEpoch?:number; wasAlive:boolean; speed:number; locomotion:Locomotion; actionSequence?:number; model?:ModelInstance; minion?:ReturnType<ReturnType<typeof createLaneMinionArt>['instantiate']>; root: THREE.Group; body: THREE.Group; bar: THREE.Group; health: THREE.Mesh; hit:THREE.Mesh; slow?:THREE.Mesh; mana?: THREE.Mesh; glow?: THREE.Object3D; facing: number; kind: string; hero: Hero; }
   const visuals = new Map<number, Visual>();
   let tower: Awaited<ReturnType<typeof loadArenaTower>> | undefined;
   let disposed = false;
@@ -151,98 +164,54 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
   const hpAlly = new THREE.MeshBasicMaterial({ color: 0x6ceac3, depthTest: false });
   const hpEnemy = new THREE.MeshBasicMaterial({ color: 0xff748a, depthTest: false });
   const manaMaterial = new THREE.MeshBasicMaterial({ color: 0x5b9fff, depthTest: false });
+  const hitMaterial = new THREE.MeshBasicMaterial({color:0xfff4db,depthTest:false,depthWrite:false,toneMapped:false});
+  const slowGeometry = geo(new THREE.RingGeometry(.88,1.04,6));
+  const slowMaterial = new THREE.MeshBasicMaterial({color:0xb8f1ff,transparent:true,opacity:.84,depthWrite:false,toneMapped:false});
   const showcase = new HeroShowcase();
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const models=new HeroModels(hero=>{
     showcase.invalidate(hero);
     for(const [id,v] of visuals)if(v.hero===hero&&(v.kind==='hero'||v.kind==='dummy')){v.model?.dispose();scene.remove(v.root);visuals.delete(id);}
   });
-  void models.loadDefaults();
+  container.dataset.rangerAsset = 'loading';
+  void models.loadRanger().then(loaded => {
+    container.dataset.rangerAsset = loaded ? 'bundled' : 'fallback';
+  }).catch(error => {
+    container.dataset.rangerAsset = 'fallback';
+    console.warn('Grayharbor model unavailable. Using the built-in geometry.', error);
+  });
+  const laneMinions=createLaneMinionArt();
   function healthbar(u: Unit, root: THREE.Group, y: number, width: number) {
     const bar = new THREE.Group(); bar.position.y = y; root.add(bar); bar.renderOrder = 30;
     const bg = mesh(bar, plane, hpBg, 0, 0, 0, width + .09, .18, 1); bg.castShadow = false; bg.renderOrder = 30;
     const health = mesh(bar, plane, u.team === 0 ? hpAlly : hpEnemy, 0, 0, .01, width, .085, 1); health.castShadow = false; health.renderOrder = 31;
+    const hit = mesh(bar,plane,hitMaterial,0,.085,.02,width,.04,1);
+    hit.castShadow = hit.receiveShadow = hit.visible = false;
+    hit.renderOrder = 32;
     let mana: THREE.Mesh | undefined;
-    if (u.kind === 'hero') { mana = mesh(bar, plane, manaMaterial, 0, -.095, .01, width, .035, 1); mana.renderOrder = 31; }
-    return { bar, health, mana };
+    if (u.kind === 'hero') { mana = mesh(bar, plane, manaMaterial, 0, -.095, .01, width, .035, 1); mana.castShadow = false; mana.renderOrder = 31; }
+    return { bar, health, hit, mana };
   }
   function makeUnit(u: Unit): Visual {
     const root = new THREE.Group(); root.position.set(u.x, 0, u.z); scene.add(root);
     const body = new THREE.Group(); root.add(body);
     const tc = u.team === 0 ? colors.blue : colors.purple;
-    const armor = u.team === 0 ? 0x41768f : 0x80608a;
     const trim = mat(0xe4c389, .7, .35);
-    let weapon: THREE.Group | undefined, glow: THREE.Object3D | undefined;
+    let minion: Visual['minion'];
+    let glow: THREE.Object3D | undefined;
+    let model: ModelInstance | null = null;
     let barHeight = 2.8, barWidth = 1.65;
     if (u.kind === 'hero' || u.kind === 'dummy') {
-      ring(root, tc, u.hero === 'guardian' ? .98 : .8, .075, .08, .8);
+      ring(root, tc, u.hero === 'guardian' ? .98 : .8, .094, .046, .8);
       ring(root, 0xe6e3b0, u.hero === 'guardian' ? .87 : .69, .025, .085, .25);
-      const skin = u.hero === 'frost' ? 0xe1ebeb : 0xd5ae91;
-      const suit = u.hero === 'ranger' ? 0x304f62 : u.hero === 'frost' ? 0x6c8ab0 : armor;
-      // The model faces +Z, its orientation follows movement and attack targets.
-      const broad = u.hero === 'guardian' ? 1.2 : .8;
-      for (const s of [-1, 1]) {
-        box(body, 0x263a4b, s * .22, .49, 0, .26 * broad, .65, .29);
-        box(body, 0x334858, s * .22, .19, .12, .3 * broad, .26, .49);
-      }
-      const torso = mesh(body, cone, mat(suit, .35, .55), 0, 1.2, 0, .56 * broad, .88, .4); torso.rotation.z = Math.PI;
-      box(body, 0xc4a66d, 0, .91, .04, .8 * broad, .12, .42);
-      orb(body, skin, 0, 1.98, .015, .25, .32, .25);
-      box(body, 0x202d3d, 0, 1.66, 0, .28, .17, .24);
-      for (const s of [-1, 1]) {
-        orb(body, u.hero === 'guardian' ? 0xd3bf85 : suit, s * .48 * broad, 1.5, 0, .29 * broad, .27, .3);
-        const arm = box(body, suit, s * .51 * broad, 1.17, .1, .23, .51, .23); arm.rotation.z = s * .16;
-        orb(body, skin, s * .54 * broad, .91, .17, .13);
-      }
-      // Tailored cape, shoulder clasp, and a strong individual weapon silhouette.
-      const cape = mesh(body, cone, mat(u.hero === 'ranger' ? 0x263949 : u.hero === 'frost' ? 0xcee1ed : 0x9b503a), 0, 1.03, -.27, .61 * broad, 1.26, .25); cape.rotation.z = Math.PI;
-      cape.rotation.x = -.12;
-      weapon = new THREE.Group(); body.add(weapon);
-      if (u.hero === 'ranger') {
-        mesh(body, ball, mat(0x293e52), 0, 2.04, -.08, .32, .38, .3);
-        box(body, skin, 0, 1.97, .228, .31, .23, .06);
-        for (const s of [-1, 1]) { const ear = mesh(body, cone, mat(skin), s * .3, 2.01, .02, .105, .32, .08); ear.rotation.z = -s * 1.15; }
-        box(body, 0xc9ad74, 0, 1.45, .35, .14, .5, .08).rotation.z = -.55;
-        const quiver = cyl(body, 0x6a4d38, .3, 1.49, -.4, .17, .74); quiver.rotation.z = -.3;
-        for (let i = 0; i < 3; i++) { const arrow = cyl(body, 0xc5b698, .18 + i * .08, 1.9, -.42, .015, .5); arrow.rotation.z = -.3; }
-        const bow = mesh(weapon, bowGeometry, trim, -.68, 1.25, .35); bow.rotation.set(0, .35, -Math.PI * .2);
-        const string = box(weapon, 0xc4d8d1, -.66, 1.27, .35, .018, 1.03, .018); string.rotation.z = -.12;
-        box(weapon, 0xddd0ac, -.33, 1.2, .53, .8, .025, .025);
-        barHeight = 2.75;
-      } else if (u.hero === 'frost') {
-        const hair = mesh(body, cone, mat(0xe5eff7, .2, .35), 0, 2.19, -.02, .31, .52, .3); hair.rotation.x = -.2;
-        for (const s of [-1, 1]) {
-          mesh(body, crystalGeo, mat(0x9fdaed, .4, .25, .3), s * .45, 1.6, -.02, .16, .34, .23).rotation.z = -s * .5;
-          box(body, 0xc8d6e4, s * .29, .68, .02, .15, .78, .42).rotation.z = -s * .2;
-        }
-        const staff = cyl(weapon, 0xc9b181, .68, 1.33, .13, .045, 2.45); staff.rotation.z = -.06;
-        glow = mesh(weapon, crystalGeo, mat(0x8ceaff, .4, .2, 1.2), .75, 2.65, .13, .23, .42, .23);
-        ring(weapon, 0xb6f0ff, .35, .025, 2.57, .8).position.x = .75;
-        barHeight = 3.15;
-      } else {
-        box(body, 0xb8b6a1, 0, 2.03, 0, .61, .53, .53);
-        box(body, 0x172d3b, 0, 2.07, .28, .44, .08, .025);
-        box(body, 0xd1ae70, 0, 2.35, 0, .12, .16, .5);
-        box(body, 0xd5b980, 0, 1.39, .35, .46, .48, .09);
-        mesh(body, crystalGeo, mat(tc, .5, .2, .7), 0, 1.45, .44, .13, .17, .065);
-        const shield = new THREE.Group(); shield.position.set(-.75, 1.1, .38); body.add(shield);
-        const face = mesh(shield, shieldGeometry, trim, 0, 0, 0); face.rotation.x = Math.PI / 2;
-        const enamel = mesh(shield, enamelGeometry, mat(armor), 0, 0, .04); enamel.rotation.x = Math.PI / 2;
-        box(shield, 0xe5c98e, 0, 0, .15, .1, .75, .05); box(shield, 0xe5c98e, 0, 0, .15, .61, .1, .05);
-        cyl(weapon, 0x9d7e50, .77, 1.08, .15, .07, 1.45);
-        box(weapon, 0xc9b78d, .77, 1.83, .15, .74, .4, .4);
-        box(weapon, 0x7c959f, .77, 1.83, .15, .39, .46, .45);
-        barHeight = 2.95; barWidth = 1.9;
-      }
+      model = models.instantiate(u.hero);
+      if (model) body.add(model.root);
+      if (u.hero === 'guardian') { barHeight = 2.95; barWidth = 1.9; }
+      if (u.hero === 'frost') barHeight = 3.15;
     } else if (u.kind === 'minion') {
-      for (const s of [-1, 1]) box(body, 0x253b4e, s * .15, .25, 0, .19, .42, .23);
-      orb(body, armor, 0, .65, 0, .35, .43, .29);
-      orb(body, 0xa8aaa1, 0, 1.08, .03, .25, .25, .23);
-      box(body, 0x21333f, 0, 1.08, .23, .3, .065, .03);
-      box(body, tc, 0, .76, .27, .17, .27, .05);
-      box(body, 0xacb3a7, .39, .72, .21, .09, .8, .1).rotation.z = -.25;
-      box(body, armor, -.33, .7, .2, .16, .48, .36);
-      ring(root, tc, .42, .035, .05, .3); barHeight = 1.65; barWidth = .88;
+      minion=laneMinions.instantiate(u.team,u.id);
+      body.add(minion.root);
+      barHeight = 1.8; barWidth = .88;
     } else if (u.kind === 'tower') {
       if (tower) {
         const asset = tower.instantiate(u.team);
@@ -272,22 +241,45 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       const halo = mesh(body, haloGeometry, trim, 0, 2.8, 0); halo.rotation.x = .5;
       barHeight = 4.9; barWidth = 3;
     }
-    const model=(u.kind==='hero'||u.kind==='dummy')?models.instantiate(u.hero):null;
-    if(model){body.clear();body.add(model.root);weapon=undefined;glow=undefined;}
     body.rotation.y=u.team===0?Math.PI/2:-Math.PI/2;
     const bars = healthbar(u, root, barHeight, barWidth);
-    return { positionEpoch:u.positionEpoch, wasAlive:u.alive, speed:0, stride:0, locomotion:new Locomotion(u.x,u.z), model:model??undefined, root, body, ...bars, weapon, glow, facing: u.team === 0 ? Math.PI / 2 : -Math.PI / 2, kind: u.kind, hero: u.hero };
+    let slow:THREE.Mesh|undefined;
+    if(u.kind==='hero'||u.kind==='minion'){
+      const scale=u.kind==='hero'?1.22:.66;
+      slow=mesh(root,slowGeometry,slowMaterial,0,.16,0,scale,scale,1);
+      slow.rotation.x=-Math.PI/2;
+      slow.castShadow=slow.receiveShadow=slow.visible=false;
+    }
+    return { positionEpoch:u.positionEpoch, wasAlive:u.alive, speed:0, locomotion:new Locomotion(u.x,u.z), model:model??undefined, minion, root, body, ...bars, slow, glow, facing: u.team === 0 ? Math.PI / 2 : -Math.PI / 2, kind: u.kind, hero: u.hero };
   }
   const destination = new THREE.Group(); scene.add(destination);
   ring(destination, 0xf6deb0, .44, .045, .15, .85);
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; const mark = box(destination, 0xf6deb0, Math.sin(a) * .63, .12, Math.cos(a) * .63, .1, .055, .19); mark.rotation.y = a; }
-  interface FX { root: THREE.Group; ring: THREE.Mesh; motes: THREE.Mesh[]; initialLife: number; }
-  const effects = new Map<Effect, FX>();
-  const projectileView=new ProjectileView(scene);
-  const fxMaterials = [0x6be6ff, 0xff7aab, 0x78efb6].map(color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .65, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
-  const selection = new THREE.Group(); scene.add(selection); ring(selection, 0xffe3a0, 1.08, .035, .1, 1.1);
-  const effectRingGeo = geo(new THREE.RingGeometry(.84, 1, 48));
-  const active = new Set<number>(); const fxActive = new Set<Effect>();
+  const combatFx = new CombatFx(scene);
+  const damageNumbers = new DamageNumbers(container);
+  const projectileView = new ProjectileView(scene);
+  const abilityAim = new AbilityAim();
+  scene.add(abilityAim.root);
+  const releasePoint = new THREE.Vector3();
+  function projectileRelease(projectile: Readonly<Projectile>) {
+    const visual=visuals.get(projectile.sourceId);
+    const source=unitsById.get(projectile.sourceId);
+    if(!visual||!source?.alive||source.visualAction?.ability!=='q')return;
+    const anchor=visual.model?.projectileAnchor;
+    if(anchor)return anchor.getWorldPosition(releasePoint);
+    const position=visual.root.position;
+    return releasePoint.set(position.x+projectile.dirX*.6,1.5,position.z+projectile.dirZ*.6);
+  }
+  const selection = new THREE.Group(); scene.add(selection);
+  // A dark keyline keeps the local player legible over the compass inlay.
+  const keyline = new THREE.MeshBasicMaterial({color:0x102538, toneMapped:false});
+  const brass = new THREE.MeshBasicMaterial({color:0xffdc82, toneMapped:false});
+  mesh(selection,geo(new THREE.RingGeometry(1.01,1.25,64)),keyline,0,.058,0).rotation.x = -Math.PI / 2;
+  mesh(selection,geo(new THREE.RingGeometry(1.065,1.19,64)),brass,0,.07,0).rotation.x = -Math.PI / 2;
+  mesh(selection,crystalGeo,brass,0,.08,1.32,.23,.035,.32);
+  selection.children.forEach(part => { part.castShadow = part.receiveShadow = false; });
+  const unitsById = new Map<number, Unit>();
+  const latestHits = new Map<number,number>();
   let elapsed = 0; let lastState:State|undefined;
   let surface = container;
   function resize() {
@@ -309,17 +301,18 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
     observer.observe(host);
     resize();
   }
-  function showHero(hero: Hero, host: HTMLElement, dt: number) {
-    if (!showcase.select(hero, models)) {
+  function showHero(hero: Hero, host: HTMLElement, dt: number, view?:import('./studio-controls').StudioView) {
+    if ((hero === 'ranger' && container.dataset.rangerAsset === 'loading') || !showcase.select(hero, models)) {
       attach(container);
       return false;
     }
     attach(host);
-    showcase.update(Math.min(Math.max(dt, 0), .1), reducedMotion.matches);
+    const angle=showcase.update(Math.min(Math.max(dt, 0), .1), reducedMotion.matches, view);
+    if (view?.yaw===undefined) host.dataset.angle=String(angle);
     renderer.render(showcase.scene, showcase.camera);
     return true;
   }
-  function update(s: State, dt: number) {
+  function update(s: State, dt: number, aim?: CastAim) {
     if (surface !== container) {
       showcase.clear();
       attach(container);
@@ -328,91 +321,96 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       visuals.forEach(v => { v.model?.dispose(); scene.remove(v.root); });
       visuals.clear();
       projectileView.clear();
-      for (const fx of effects.values()) scene.remove(fx.root);
-      effects.clear();
+      combatFx.clear();
+      damageNumbers.clear();
       const player = s.units.find(u => u.id === s.playerId);
       if (player) focus.set(player.x * .28, 0, player.z * .28);
       lastState = s;
     }
     const frame = Math.min(Math.max(dt, 0), .1); elapsed += frame;
-    active.clear();
-    const player = s.units.find(u => u.id === s.playerId);
+    unitsById.clear();
+    for (const u of s.units) unitsById.set(u.id, u);
+    latestHits.clear();
+    for(const hit of s.damageEvents)if(s.time-hit.time<.15)latestHits.set(hit.targetId,hit.time);
+    const player = unitsById.get(s.playerId);
     if (player) { focus.x += (player.x * .28 - focus.x) * smoothing(2.7,frame); focus.z += (player.z * .28 - focus.z) * smoothing(2.7,frame); }
     camera.position.set(focus.x, distance * .87, focus.z + distance * .71); camera.lookAt(focus.x, 0, focus.z);
     for (const u of s.units) {
-      active.add(u.id); let v = visuals.get(u.id);
+      let v = visuals.get(u.id);
       if (v && (v.kind !== u.kind || v.hero !== u.hero || (!v.wasAlive && u.alive))) { v.model?.dispose(); scene.remove(v.root); visuals.delete(u.id); v = undefined; }
       if (!v) { v = makeUnit(u); visuals.set(u.id, v); }
       v.root.visible = u.alive;
       v.wasAlive = u.alive;
       if (!u.alive) {v.actionSequence=u.visualAction?.sequence;continue;}
       if (v.positionEpoch !== u.positionEpoch) {
-        v.root.position.set(u.x, 0, u.z);
+        if(u.hero==='ranger'&&u.visualAction?.ability==='e'&&!reducedMotion.matches){
+          v.vault={x:v.root.position.x,z:v.root.position.z,age:0};
+          v.facing=Math.atan2(u.x-v.vault.x,u.z-v.vault.z);
+          v.body.rotation.y=v.facing;
+        }else{v.vault=undefined;v.root.position.set(u.x, 0, u.z);}
         v.locomotion.reset(u.x, u.z);
         v.positionEpoch = u.positionEpoch;
         v.speed = 0;
       }
       const {dx,dz,moving,displaced}=v.locomotion.sample(u.x,u.z,s.time);
-      const target = u.target === null ? undefined : s.units.find(other => other.id === u.target && other.alive);
+      const candidate = u.target === null ? undefined : unitsById.get(u.target);
+      const target = candidate?.alive ? candidate : undefined;
       const action=u.visualAction;
       const newAction=action&&action.sequence!==v.actionSequence&&s.time-action.time<.3;
+      let windup=0;
+      if(action?.ability&&isProjectileCast(u.hero,action.ability))windup=PROJECTILE_RULES.windupTicks*.05;
+      if(action?.ability==='w'&&u.hero==='frost')windup=FROST_AREA_RULES.telegraphSeconds;
+      const releasing=!!action&&windup>0&&s.time-action.time<=windup+1e-8;
       if(newAction){
         const dx = action.x - u.x, dz = action.z - u.z;
         if (Math.hypot(dx, dz) > .001) v.facing = Math.atan2(dx,dz);
-        v.model?.play(action.kind);
+        if(!(action.ability==='e'&&u.hero==='ranger'&&reducedMotion.matches))v.model?.play(action.kind,action.ability);
+        if (action.kind === 'attack') v.minion?.attack();
       }
       v.actionSequence=action?.sequence;
-      if (!newAction&&displaced) v.facing = Math.atan2(dx, dz);
-      else if (!newAction&&!moving&&target) v.facing = Math.atan2(target.x - u.x, target.z - u.z);
+      if (!v.vault&&!releasing&&!newAction&&displaced) v.facing = Math.atan2(dx, dz);
+      else if (!v.vault&&!releasing&&!newAction&&!moving&&target) v.facing = Math.atan2(target.x - u.x, target.z - u.z);
       const rotationDelta = Math.atan2(Math.sin(v.facing - v.body.rotation.y), Math.cos(v.facing - v.body.rotation.y));
-      v.body.rotation.y += rotationDelta * smoothing(13,frame);
+      v.body.rotation.y += rotationDelta * smoothing(releasing?27:13,frame);
       const positionBlend = smoothing(20,frame);
-      const renderDx = (u.x - v.root.position.x) * positionBlend;
-      const renderDz = (u.z - v.root.position.z) * positionBlend;
+      let renderDx = (u.x - v.root.position.x) * positionBlend;
+      let renderDz = (u.z - v.root.position.z) * positionBlend;
+      if(v.vault){
+        v.vault.age+=frame;
+        const t=Math.min(1,v.vault.age/.32), eased=t*(2-t);
+        renderDx=v.vault.x+(u.x-v.vault.x)*eased-v.root.position.x;
+        renderDz=v.vault.z+(u.z-v.vault.z)*eased-v.root.position.z;
+        if(t===1)v.vault=undefined;
+      }
       v.root.position.x += renderDx;
       v.root.position.z += renderDz;
       const speed = frame > 0 ? Math.hypot(renderDx, renderDz) / frame : 0;
       v.speed += (speed - v.speed) * smoothing(10,frame);
       if(v.model){v.model.update(moving?'run':'idle',frame,gaitRate(v.speed));}
-      else if (u.kind === 'hero' || u.kind === 'minion' || u.kind === 'dummy') {
-        v.stride += Math.min(v.speed, 8) * frame * 2.2;
-        const strideWeight = Math.min(v.speed / 2, 1);
-        const step = Math.sin(v.stride + u.id);
-        v.body.position.y = Math.abs(step) * .09 * strideWeight + Math.sin(elapsed * 2 + u.id) * .025 * (1 - strideWeight);
-        v.body.rotation.z = step * .035 * strideWeight;
-        if (v.weapon) v.weapon.rotation.x = target && u.attackCooldown > .25 ? Math.sin(elapsed * 13) * .25 : Math.sin(elapsed * 2) * .025;
+      else if (v.minion) {
+        v.minion.update(v.speed,frame);
       }
       if (v.glow) { v.glow.rotation.y += frame * .8; v.glow.position.y += Math.sin(elapsed * 2 + u.id) * frame * .08; }
       v.bar.quaternion.copy(camera.quaternion);
       const width = u.kind === 'core' ? 3 : u.kind === 'tower' ? 2.45 : u.kind === 'minion' ? .88 : u.hero === 'guardian' ? 1.9 : 1.65;
       const hp = Math.max(0, Math.min(1, u.hp / u.maxHp));
       v.health.scale.x = width * hp; v.health.position.x = -width * (1 - hp) / 2;
+      const hitTime=latestHits.get(u.id);
+      v.hit.visible=hitTime!==undefined;
+      if(hitTime!==undefined)v.hit.scale.x=width*(1-(s.time-hitTime)/.15);
+      if(v.slow)v.slow.visible=u.slowUntilTick!==undefined&&s.tick<=u.slowUntilTick;
       if (v.mana) { const mana = Math.max(0, Math.min(1, u.mana / u.maxMana)); v.mana.scale.x = width * mana; v.mana.position.x = -width * (1 - mana) / 2; }
     }
-    for (const [id, v] of visuals) if (!active.has(id)) { v.model?.dispose(); scene.remove(v.root); visuals.delete(id); }
+    for (const [id, v] of visuals) if (!unitsById.has(id)) { v.model?.dispose(); scene.remove(v.root); visuals.delete(id); }
     destination.visible = !!player?.alive && !!player.dest;
     selection.visible = !!player?.alive;
-    if (player) { const position = visuals.get(player.id)?.root.position ?? player; selection.position.set(position.x, 0, position.z); selection.scale.setScalar(1 + Math.sin(elapsed * 3) * .025); }
+    if (player) { const position = visuals.get(player.id)?.root.position ?? player; selection.position.set(position.x, 0, position.z); selection.scale.setScalar(reducedMotion.matches ? 1 : 1 + Math.sin(elapsed * 3) * .025); }
     if (player?.dest) { destination.position.set(player.dest.x, 0, player.dest.z); destination.rotation.y = elapsed * .6; destination.scale.setScalar(1 + Math.sin(elapsed * 6) * .07); }
-    fxActive.clear();
-    for (const e of s.effects) {
-      fxActive.add(e); let fx = effects.get(e);
-      if (!fx) {
-        const root = new THREE.Group(); root.position.set(e.x, .15, e.z); scene.add(root);
-        const r = mesh(root, effectRingGeo, fxMaterials[e.kind === 'heal' ? 2 : e.team === 0 ? 0 : 1], 0, 0, 0); r.rotation.x = -Math.PI / 2; r.castShadow = false;
-        const motes: THREE.Mesh[] = [];
-        for (let i = 0; i < (e.kind === 'attack' ? 0 : 7); i++) { const p = mesh(root, crystalGeo, mat(e.kind === 'heal' ? 0xa8ffd1 : e.team === 0 ? 0xb7f4ff : 0xffb2ce, .2, .2, 1.2), 0, 0, 0, .09, .24, .09); p.castShadow = false; motes.push(p); }
-        fx = { root, ring: r, motes, initialLife: e.life }; effects.set(e, fx);
-      }
-      const r = Math.max(.3, e.radius); const progress = 1 - Math.max(0, e.life / fx.initialLife); const pulse = .65 + progress * .4;
-      fx.root.scale.setScalar(Math.min(1, Math.max(.05, e.life * 9)));
-      const height = e.kind === 'ultimate' ? 3.1 : e.kind === 'heal' ? 1.7 : .9;
-      fx.ring.scale.set(r * pulse, r * pulse, 1);
-      fx.root.rotation.y = elapsed * .4;
-      for (let i = 0; i < fx.motes.length; i++) { const a = i * Math.PI * 2 / fx.motes.length + elapsed; const p = fx.motes[i]; p.position.set(Math.cos(a) * r * .8, .25 + Math.abs(Math.sin(a * 2 + elapsed * 5)) * height, Math.sin(a) * r * .8); p.rotation.y = elapsed * 3; }
-    }
-    for (const [e, fx] of effects) if (!fxActive.has(e)) { scene.remove(fx.root); effects.delete(e); }
-    projectileView.update(s.projectiles,s.tick,frame);
+    abilityAim.update(s,player,aim);
+    projectileView.update(s.projectiles,s.tick,frame,s.effects,projectileRelease);
+    combatFx.update(s.effects,frame,s.playerId);
+    camera.updateMatrixWorld();
+    damageNumbers.update(s.damageEvents,s.time,frame,camera,container.clientWidth,container.clientHeight);
     renderer.render(scene, camera);
   }
   return {
@@ -430,6 +428,6 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       return { x: THREE.MathUtils.clamp(intersection.x, -36, 36), z: THREE.MathUtils.clamp(intersection.z, -8, 8) };
     },
     zoom(delta) { distance = THREE.MathUtils.clamp(distance + delta * .018, 28, 65); },
-    dispose() { disposed = true; tower?.dispose(); projectileView.dispose(); showcase.clear(); visuals.forEach(v=>v.model?.dispose()); models.dispose(); observer.disconnect(); tiles.dispose(); leaves.dispose(); rocks.dispose(); geometries.forEach(g => g.dispose()); mats.forEach(m => m.dispose()); [hpBg, hpAlly, hpEnemy, manaMaterial, ...fxMaterials].forEach(m => m.dispose()); renderer.dispose(); renderer.domElement.remove(); }
+    dispose() { disposed = true; tower?.dispose(); abilityAim.dispose(); projectileView.dispose(); combatFx.dispose(); damageNumbers.dispose(); laneMinions.dispose(); showcase.dispose(); visuals.forEach(v=>v.model?.dispose()); models.dispose(); observer.disconnect(); groundArt.dispose(); keyline.dispose(); brass.dispose(); leaves.dispose(); rocks.dispose(); geometries.forEach(g => g.dispose()); mats.forEach(m => m.dispose()); [hpBg, hpAlly, hpEnemy, manaMaterial, hitMaterial, slowMaterial].forEach(m => m.dispose()); renderer.dispose(); renderer.domElement.remove(); }
   };
 }

@@ -9,11 +9,11 @@
 | 技术栈 | Node.js 24、Vite、严格 TypeScript、Three.js；npm lockfile 固定依赖 |
 | 客户端 | 浏览器本地运行的战斗原型；渲染与战斗状态通过 TypeScript 契约连接 |
 | 内容 | 三种实验英雄原型：ranger、frost、guardian；机制与参数为开发验证用途 |
-| 美术 | 原创几何占位表现；没有原作模型、贴图、动画、图标或地图资产 |
+| 美术 | 灰港猎手使用内嵌三张贴图的原创 GLB，霜棱术士与破晓卫士使用程序化模型。战场采用海堤石板和罗盘纹样 |
 | 模拟 | 本地战斗与训练模式的工程切片；具体已验证场景以测试代码与执行结果为准 |
 | 云端开发 | devcontainer 提供 Node.js 24、依赖安装和 5173 转发；预览端口保持 Private |
 | CI | 安装、类型检查、测试、构建与按 SHA 归档 `dist/` 的工作流配置 |
-| 联机与部署 | 私人静态试玩已部署；尚无权威服务器、房间、同步、重连或 WSS |
+| 联机与部署 | 本分支提供静态构建和单文件试玩。私人站点单独部署，尚无权威服务器或联机房间 |
 
 ## 对照原设计的验收缺口
 
@@ -56,3 +56,37 @@ The optional offline build contains the arena and Jaina assets in one 5,241,215-
 The lobby opens on Jaina and uses the same WebGL canvas as the match to render a lit, skeletal idle preview. Hero slots without a loaded model use their covers. The lobby remains usable on browsers without WebGL 2 and disables match start with an inline explanation. Reduced-motion preferences keep the portrait at a fixed pose and camera angle.
 
 Walking cadence follows smoothed on-screen speed. Flash and respawn update the rendered position immediately, and selection rings track the displayed model. Automated checks cover first-pose evaluation, gait speed, animation timing and preview replacement. Cloud Chrome verified hero and mode selection with WebGL unavailable. Live 3D visual acceptance and Mac/Windows measurements remain open.
+
+## 2026-11-18 combat presentation
+
+The 3D renderer separates projectile travel, impact, and area effects for the three heroes. Team-colored area rims follow the actual effect radius. Floating combat text shows the player's outgoing and incoming HP loss, with distinct colors for attacks, abilities, and incoming damage. Protected targets produce no damage event, and lethal hits display the HP removed.
+
+Lane troops use shared meshes for original armored stone sentries, with team-colored armor and shields. Each sentry animates its own gait and attack. The frost slot now uses the original Prism Warden for both lobby and combat, and the offline export includes the new art without a separate character download.
+
+Automated checks cover the damage event stream, effect lifecycle and minion poses. Cloud Chrome loaded the lobby and reported WebGL 2 unavailable. Live combat appearance and Mac/Windows frame timing still need hardware validation.
+
+## Hero silhouettes, targeting, and scene batching
+
+The ranger uses a recurve bow with an animated draw and release. The guardian uses a large shield and a hammer with a braced follow-through. The frost caster raises a staff and channels from its crystal. The three original models use the same poses in the lobby and arena.
+
+Ranged Q windups follow the animated weapon. The missile joins the simulation path after launch, and its final trail reaches the authoritative contact on the same frame as the hit effect and damage text. Selecting a skill button previews cast range and its projectile corridor or area using the combat rules. Keyboard quick cast remains available.
+
+Static arena profiling counted 181 meshes and 176 shadow casters before batching, and 93 meshes and 88 shadow casters after batching, before frustum culling. Both paths produce 5,368 triangles. Unit lookups reuse a per-frame ID index, and the combat HUD refreshes on simulation ticks or input-state changes. These counts measure scene submissions, not frame rate. Cloud Chrome verified hero selection with WebGL 2 unavailable. Desktop combat appearance and frame timing remain open.
+
+## Prism Rain and character refinement
+
+Prism Rain commits its target at cast time and marks the hit area for 0.35 seconds. The burst checks who is inside at impact, deals 180 base damage, and slows surviving enemy heroes and lane minions by 40% for 1.5 seconds. Brief hit markers follow actual HP loss. The effect budget prioritizes the player's skills and visible area warnings. The HUD explains rejected casts, and training allows all four skills from level one.
+
+The original frost caster and guardian use larger tailored surfaces. The caster's hood, mantle, and staff distinguish the role at arena zoom, and the guardian has curved shield panels, sculpted pauldrons, and a closed helmet. Design references were Riot's [Clarity in League](https://www.leagueoflegends.com/en-au/news/dev/clarity-in-league/), Blizzard's [Diablo IV character art discussion](https://news.blizzard.com/en-us/article/23665024/diablo-iv-quarterly-updatejune-2021), and the [Lost Ark Sorceress overview](https://www.playlostark.com/en-gb/news/articles/december-team-update-sorceress).
+
+## Grayharbor Pathfinder
+
+The ranger slot uses an original coastal pathfinder with an uncovered face, asymmetrical cape, and two compact crossbows. The runtime builds the model from shared geometry and poses each instance independently. Q samples the active right-hand muzzle on the launch tick. Combat rules stay in the simulation.
+
+The [creator-generalist modeling and rig guidance](https://github.com/codepawl/creator-generalist/tree/11cf193a6e6ec385f46cb86c091081b7131f8e52/plugins/3d-generalist/skills) informed the silhouette, weapon contact, and shot review. Inspect the actual geometry at portrait and arena camera distances. Check idle, grounded run, alternating attacks, and the Q pose with both weapons attached.
+
+Export the playable hero as a self-contained glTF asset with baked object animations for separate review in Blender or a glTF viewer.
+
+```sh
+node_modules/.bin/vite-node tools/export-hunter.mjs -- grayharbor-hunter.glb
+```
