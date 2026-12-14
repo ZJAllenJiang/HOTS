@@ -29,7 +29,7 @@ it('keeps the static fallback until the hero loads and releases replaced preview
 it('lets a player orbit and inspect the actual model even with idle motion disabled', () => {
   const stage = new HeroShowcase();
   const root = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1,2.6,1));
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1,2.6,1), new THREE.MeshBasicMaterial());
   body.position.y = 1.3;
   root.add(body);
   const model = {root, update:vi.fn(), dispose:vi.fn(),play:vi.fn()};
