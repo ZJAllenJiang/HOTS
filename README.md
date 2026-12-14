@@ -6,7 +6,7 @@ TypeScript + Three.js 的单线战斗开发原型。这是使用原创英雄和�
 
 ## 灰港潮汐 · 试玩
 
-运行 `npm run build:offline` 后用桌面浏览器打开 `dist-offline/hots-aram-offline.html`。[公开试玩](https://hots-aram-lab.zjallenjiang.chatgpt.site)独立部署，进入大厅可核对版本号。战场需要 WebGL 2。大厅默认展示灰港猎手。三名英雄的选角卡和 HUD 头像均由各自的游戏模型渲染。大厅和战场共用猎手的 GLB、术士和卫士的程序化网格。在大厅左右拖动角色或用箭头切换角度，点击「近看」检查装备，「复位」恢复默认镜头。战斗中会在命中目标上方显示玩家造成和受到的实际伤害。
+运行 `npm run build:offline` 后用桌面浏览器打开 `dist-offline/hots-aram-offline.html`。[公开试玩](https://hots-aram-lab.zjallenjiang.chatgpt.site)独立部署，进入大厅可核对版本号。没有 WebGL 2 时仍可在大厅切换三名英雄的静态全身预览。实时旋转和战场需要 WebGL 2。大厅默认展示灰港猎手。三名英雄的选角卡和 HUD 头像均由各自的游戏模型渲染。大厅和战场共用猎手的 GLB、术士和卫士的程序化网格。在大厅左右拖动角色或用箭头切换角度，点击「近看」检查装备，「复位」恢复默认镜头。战斗中会在命中目标上方显示玩家造成和受到的实际伤害。
 
 右键或 Mac Control + 单击移动/攻击，左键攻击。触控板模式支持左键移动。右下角可选画质与操作方式。把鼠标移到战场，按 Q/W/E/R 朝鼠标位置施法。也可以点技能栏预览射程、弹道或范围，再左键确认。S 停止，Esc 取消瞄准或暂停。训练场开放全部技能。对局中 R 在团队等级 3 解锁，天赋在等级 2 选择。
 
@@ -75,7 +75,7 @@ python3 tools/art/bind-pathfinder.py dist-offline-base.glb
 npm run dev
 ```
 
-Open `/tools/art/portrait.html` on the development server and save all three WebP files under `public/models/grayharbor/` with their suggested names. The portrait renderer uses the same model loader, idle pose and lighting as the lobby. The optional texture study script needs the two original design studies and Pillow. The game and GLB export only need the finished maps.
+Open `/tools/art/portrait.html` on the development server and save all six WebP files under `public/models/grayharbor/` with their suggested names. The portrait renderer uses the same model loader, idle pose and lighting as the lobby. The optional texture study script needs the two original design studies and Pillow. The game and GLB export only need the finished maps.
 
 For visual review, inspect the hairline, mantle, braid and lamp from both sides, then enter training at normal zoom. Check the gold player ring, movement, Q hit numbers and E roll. The fallback uses the same procedural geometry without paint if loading fails. Check `#game[data-ranger-asset="bundled"]` before accepting a screenshot.
 

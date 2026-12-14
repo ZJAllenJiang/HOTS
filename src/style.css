@@ -124,6 +124,16 @@
 .lobby .hero-index>span {color:#99b0b8}
 .lobby .hero-side-label {display:none}
 .lobby .hero-halo {top:40%}
+/* Preserve both feet above the caption even when live rendering is unavailable. */
+.lobby #large-portrait {
+  inset: 0 6% 16%;
+  width: auto;
+  height: auto;
+  transform: none;
+  animation: none;
+  mask-image: none;
+  pointer-events: none;
+}
 #live-hero {inset:0 6% 16%;touch-action:pan-y;cursor:grab;pointer-events:auto;user-select:none}
 #live-hero:active {cursor:grabbing}
 #live-hero.detail-view {mask-image:linear-gradient(black 81%,transparent)}

@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {it,expect} from 'vitest';
-import {PATHFINDER_ART, HERO_PORTRAITS} from '../src/pathfinder-art';
+import {PATHFINDER_ART, HERO_PORTRAITS, HERO_FULL_VIEWS} from '../src/pathfinder-art';
 import {inspectGLB} from '../src/model-validation';
 
 const asset = path => readFileSync(new URL('../public'+path, import.meta.url));
@@ -24,11 +24,11 @@ it('ships the playable Pathfinder with embedded face and clothing, motion and re
   }
 });
 
-it('ships a distinct WebP portrait for each playable model', () => {
-  const portraits = ['ranger', 'frost', 'guardian'].map(hero => asset(HERO_PORTRAITS[hero]));
+it('ships distinct portraits and full-body fallback views for each playable model', () => {
+  const portraits = ['ranger', 'frost', 'guardian'].flatMap(hero => [asset(HERO_PORTRAITS[hero]), asset(HERO_FULL_VIEWS[hero])]);
   for (const buffer of portraits) {
     expect(buffer.toString('ascii', 0, 4)).toBe('RIFF');
     expect(buffer.toString('ascii', 8, 12)).toBe('WEBP');
   }
-  expect(new Set(portraits.map(buffer => buffer.toString('base64'))).size).toBe(3);
+  expect(new Set(portraits.map(buffer => buffer.toString('base64'))).size).toBe(6);
 });

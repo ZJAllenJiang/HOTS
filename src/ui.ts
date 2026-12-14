@@ -1,7 +1,7 @@
 import {mountStudioControls} from './studio-controls';
 import type {Hero, Key, Mode, State} from './contracts';
 import {ABILITIES,FROST_AREA_RULES,ultimateUnlocked} from './sim';
-import {PATHFINDER_ART, HERO_PORTRAITS} from './pathfinder-art';
+import {PATHFINDER_ART, HERO_PORTRAITS, HERO_FULL_VIEWS} from './pathfinder-art';
 
 type Callbacks={start:(mode:Mode,hero:Hero)=>void;pause:()=>void;cast:(key:Key)=>void;talent:(index:number)=>void;reset:()=>void};
 const heroes:Record<Hero,{name:string;en:string;role:string;tag:string;description:string;color:string;difficulty:string;stats:number[]}>={
@@ -13,7 +13,7 @@ const skillInfo:Record<Hero,{name:string;desc:string;icon:string}[]>={ranger:[{n
 const keys:Key[]=['q','w','e','r'];
 const hexLogo='<svg viewBox="0 0 60 64" aria-hidden="true"><path d="M30 3 55 17v30L30 61 5 47V17Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="m17 43 7-27 9 18 10-14-7 28-10-18Z" fill="currentColor"/></svg>';
 function portrait(h:Hero,large=false){
- return `<img class="${large?'hero-art':'mini-art'} roster-portrait" src="${HERO_PORTRAITS[h]}" alt="">`;
+ return `<img class="${large?'hero-art':'mini-art'} roster-portrait" src="${large ? HERO_FULL_VIEWS[h] : HERO_PORTRAITS[h]}" alt="">`;
 }
 export function mountUI(root:HTMLElement,callbacks:Callbacks){
  let selected:Hero='ranger',mode:Mode='battle',lobby=true,last:State|undefined;

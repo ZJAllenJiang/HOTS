@@ -11,3 +11,10 @@ export const HERO_PORTRAITS = {
   frost: '/models/grayharbor/frost.webp',
   guardian: '/models/grayharbor/guardian.webp',
 } as const;
+
+/** Static full-body views for devices without a WebGL context. */
+export const HERO_FULL_VIEWS = {
+  ranger: '/models/grayharbor/ranger-full.webp',
+  frost: '/models/grayharbor/frost-full.webp',
+  guardian: '/models/grayharbor/guardian-full.webp',
+} as const;

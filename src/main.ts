@@ -19,6 +19,8 @@ function graphicsFailure(message:string){
   if(lobbyNotice&&root.classList.contains('is-lobby')){
     lobbyNotice.textContent=message+' 开启浏览器硬件加速后，请重新加载。';
     lobbyNotice.hidden=false;
+    const hint=root.querySelector<HTMLElement>('.select-heading p');
+    if(hint)hint.textContent='全身预览 · 选择英雄切换造型';
     root.querySelector<HTMLButtonElement>('#start')!.disabled=true;
     ui.showcase.parentElement?.classList.remove('has-live-hero');
     return;
