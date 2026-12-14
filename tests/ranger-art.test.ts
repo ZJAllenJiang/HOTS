@@ -33,6 +33,25 @@ describe('Grayharbor Pathfinder character art', () => {
     art.dispose();
   });
 
+  it('keeps the crown, waist and planted soles in proportion at rest', () => {
+    const art = createRangerArt(), actor = art.instantiate();
+    actor.root.updateMatrixWorld(true);
+    const bounds = (name: string) => new THREE.Box3().setFromObject(actor.root.getObjectByName(name)!, true);
+    const crown = bounds('Swept hair').max.y;
+    // Exclude the hanging plait from the head and the handheld props from stature.
+    const chin = bounds('Face').min.y;
+    const ratio = crown / (crown - chin);
+    expect(ratio).toBeGreaterThan(6.25);
+    expect(ratio).toBeLessThan(6.9);
+    expect(bounds('hips').min.y).toBeCloseTo(0, 4);
+    for (const side of [-1, 1]) {
+      const boot = bounds(`foot ${side}`);
+      expect(boot.min.y).toBeCloseTo(0, 4);
+      expect(boot.max.x - boot.min.x).toBeGreaterThan(.25);
+    }
+    art.dispose();
+  });
+
   it('keeps the lamp, caster and projectile origin attached through running, shots and casts', () => {
     const art = createRangerArt(), actor = art.instantiate();
     const attachments = [

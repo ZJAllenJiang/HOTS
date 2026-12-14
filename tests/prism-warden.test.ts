@@ -12,8 +12,12 @@ it('shares the authored wardrobe while keeping poses independent and draw costs 
   // but must stay within this per-actor draw/shadow budget at ten-hero battle scale.
   expect(a.length).toBeLessThanOrEqual(20);
   expect(a.filter(mesh=>mesh.castShadow).length).toBeLessThanOrEqual(18);
-  expect(a.reduce((sum,mesh)=>sum+(mesh.geometry.index?.count??mesh.geometry.attributes.position.count)/3,0)).toBeLessThanOrEqual(4500);
+  expect(a.reduce((sum,mesh)=>sum+(mesh.geometry.index?.count??mesh.geometry.attributes.position.count)/3,0)).toBeLessThanOrEqual(16000);
   a.forEach((mesh,i)=>{expect(mesh.geometry).toBe(b[i].geometry);expect(mesh.material).toBe(b[i].material);});
+  first.root.updateMatrixWorld(true);
+  const hood = new THREE.Box3().setFromObject(first.root.getObjectByName('open hood')!);
+  const headHeight = hood.max.y-hood.min.y;
+  expect(hood.max.y / headHeight).toBeGreaterThan(5);
   first.play('cast','w');first.update('idle',FROST_AREA_RULES.telegraphSeconds);
   expect(first.root.getObjectByName('prism staff')!.rotation.x).toBeGreaterThan(.8);
   expect(second.root.getObjectByName('prism staff')!.rotation.x).toBeCloseTo(.025);

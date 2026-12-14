@@ -5,7 +5,7 @@ import type {HeroModels, ModelInstance} from './model-assets';
 /** Use the arena renderer for a separately lit, animated hero portrait. */
 export class HeroShowcase {
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(31, 1, .1, 40);
+  readonly camera = new THREE.PerspectiveCamera(24, 1, .1, 40);
   private model: ModelInstance | null = null;
   private hero?: Hero;
   private elapsed = 0;
@@ -47,7 +47,7 @@ export class HeroShowcase {
     this.rim.color.setHex(ranger?0x9da9ff:0x6abfff);
     this.rim.intensity=ranger?2.05:2.8;
     this.fill.intensity=ranger?1.78:2;
-    this.ground.visible=ranger;
+    this.ground.visible=true;
     const bounds = new THREE.Box3().setFromObject(this.model.root);
     bounds.getCenter(this.center);
     const size = bounds.getSize(new THREE.Vector3());
@@ -72,7 +72,7 @@ export class HeroShowcase {
     const z = close ? 0 : this.center.z;
     const radius = span / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
     this.camera.position.set(x + Math.sin(azimuth) * radius,
-      y + radius * (close ? .045 : .13), z + Math.cos(azimuth) * radius);
+      y + radius * (close ? .045 : .06), z + Math.cos(azimuth) * radius);
     this.camera.lookAt(x,y,z);
     return azimuth;
   }

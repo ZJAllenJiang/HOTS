@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {it,expect} from 'vitest';
-import {PATHFINDER_ART} from '../src/pathfinder-art';
+import {PATHFINDER_ART, HERO_PORTRAITS} from '../src/pathfinder-art';
 import {inspectGLB} from '../src/model-validation';
 
 const asset = path => readFileSync(new URL('../public'+path, import.meta.url));
@@ -22,5 +22,13 @@ it('ships the playable Pathfinder with embedded face and clothing, motion and re
     if(name==='Face') expect(prim.attributes.COLOR_0).toBeUndefined();
     else expect(material.metallicRoughnessTexture).toBeDefined();
   }
-  expect(asset(PATHFINDER_ART.portrait).toString('ascii',8,12)).toBe('WEBP');
+});
+
+it('ships a distinct WebP portrait for each playable model', () => {
+  const portraits = ['ranger', 'frost', 'guardian'].map(hero => asset(HERO_PORTRAITS[hero]));
+  for (const buffer of portraits) {
+    expect(buffer.toString('ascii', 0, 4)).toBe('RIFF');
+    expect(buffer.toString('ascii', 8, 12)).toBe('WEBP');
+  }
+  expect(new Set(portraits.map(buffer => buffer.toString('base64'))).size).toBe(3);
 });

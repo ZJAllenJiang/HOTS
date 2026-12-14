@@ -13,6 +13,7 @@ type V = [number, number, number];
 type Part = {geometry: THREE.BufferGeometry; color?: number; p: V; s: V; r?: V};
 export const RANGER_STRIDE_HZ = 2.15;
 const TAU = Math.PI * 2;
+const THIGH = .56, SHIN = .535, ANKLE = .108;
 
 /** Elliptical section lofts form continuous tailored volumes, with rounded shoulder/knee seams. */
 function loft(rings: readonly (readonly [number, number, number, number])[], sides = 16) {
@@ -105,7 +106,7 @@ export function createRangerArt() {
   }
   function piping(points: V[], radius: number, color: number, closed = false) {
     const path = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)), closed, 'centripetal');
-    return part(shape(new THREE.TubeGeometry(path, 24, radius, 6, closed)), color, [0, 0, 0]);
+    return part(shape(new THREE.TubeGeometry(path, 20, radius, 6, closed)), color, [0, 0, 0]);
   }
 
   const chest = shape(loft([
@@ -127,17 +128,28 @@ export function createRangerArt() {
       [side*.040,.382,.170],[side*.034,.236,.156],[side*.02,.158,.169],
     ],.010,side<0?C.teal:C.petrol));
     const coatTail = armor([
-      [side*.04,.092,.163],[side*.183,.122,.130],[side*.234,.042,.096],[side*.281,-.196,.044],
-      [side*.240,-.322,.079],[side*.103,-.259,.108],[side*.074,-.167,.140],
+      [side*.04,.092,.163],[side*.183,.122,.130],[side*.234,.042,.096],[side*.275,-.028,.056],
+      [side*.230,-.09,.096],[side*.103,-.071,.140],[side*.074,-.032,.159],
     ],[side*.138,-.100,.174],side<0?0x275e61:0x214a50);
     torsoParts.push(part(coatTail,undefined,[0,0,0]));
   }
-  torsoParts.push(piping([
-    [-.21,.495,.134],[-.096,.417,.181],[.005,.290,.177],[.081,.158,.173],[.232,.071,.106],
-  ],.023,C.leather));
-  torsoParts.push(piping([
-    [-.226,.51,.137],[-.106,.433,.188],[-.005,.306,.183],[.067,.175,.177],[.221,.087,.120],
-  ],.0038,C.stitching));
+  // The leather baldric crosses the jacket's high points and curves back into the belt.
+  const strap: V[] = [
+    [-.214,.648,.157],[-.177,.536,.199],[-.120,.447,.216],[-.035,.337,.193],
+    [.034,.246,.186],[.092,.162,.189],[.160,.116,.164],[.222,.089,.117],[.239,.080,.067],
+  ];
+  const strapCurve = new THREE.CatmullRomCurve3(strap.map(p=>new THREE.Vector3(...p)));
+  const strip = shape(new THREE.TubeGeometry(strapCurve,28,.031,10,false));
+  const stripPos = strip.getAttribute('position');
+  for(let row=0;row<=28;row++) {
+    const center=strapCurve.getPointAt(row/28);
+    for(let col=0;col<=10;col++) {
+      const index=row*11+col;
+      stripPos.setZ(index,center.z+.42*(stripPos.getZ(index)-center.z));
+    }
+  }
+  strip.computeVertexNormals();
+  torsoParts.push(part(strip,C.leather,[0,0,0]),piping(strap.map(([x,y,z])=>[x-.016,y-.012,z+.010]),.003,C.stitching));
   const belt = shape(loft([[.041,.247,.170,-.01],[.060,.253,.178,-.01],[.101,.248,.183,-.012],[.128,.233,.171,-.015]],24));
   const buckle = shape(plaque([[-.049,-.035],[.046,-.035],[.058,.004],[.033,.041],[-.042,.041],[-.058,.006]],.014,.014));
   torsoParts.push(part(belt,C.leather,[0,0,0]),part(buckle,C.brass,[.033,.085,.182]));
@@ -184,7 +196,7 @@ export function createRangerArt() {
     [.026,.173,.141,0],[.036,.158,.117,0],
   ],24));
   const neckGeometry = bake([
-    part(sphere,C.skin,[0,.129,.005],[.095,.154,.098]),
+    part(sphere,0xa66c52,[0,.137,-.003],[.079,.129,.077]),
     part(collar,0x252731,[0,0,0]),
     part(wrap,0x36333a,[0,.082,-.014],[.90,1,.94],[.27,0,-.19]),
     part(wrap,0x413b40,[0,.049,-.003],[1,1,1],[.29,0,.25]),
@@ -195,7 +207,7 @@ export function createRangerArt() {
   const profile = [[.006,.047,.066,.035],[.034,.084,.094,.039],[.073,.113,.115,.027],[.112,.132,.137,.016],
     [.169,.149,.150,.005],[.235,.167,.146,0],[.308,.174,.148,-.013],[.378,.146,.128,-.023],[.435,.066,.065,-.029]];
   const facePos: number[] = [], faceColor: number[] = [], faceIndex: number[] = [], faceUv: number[] = [];
-  const faceRows = 44, faceCols = 64;
+  const faceRows = 40, faceCols = 56;
   const colorSkin = new THREE.Color(C.skin), colorWarm = new THREE.Color(0xa95f55), colorLight = new THREE.Color(C.skinLight);
   const colorCrease = new THREE.Color(0x69453b), colorLash = new THREE.Color(0x453133);
   const colorLips = new THREE.Color(0x92504c), colorEye = new THREE.Color(0xd5cabc), colorIris = new THREE.Color(0x35585b);
@@ -373,19 +385,66 @@ export function createRangerArt() {
     part(shape(new THREE.TorusGeometry(.026,.006,6,14)),C.brass,[.183,.153,.001],[.75,1,1],[0,.35,.08]),
   ]);
 
-  const thighHull = shape(loft([[0,.145,.14,0],[-.12,.16,.145,0],[-.31,.14,.135,.015],[-.50,.108,.115,.015]]));
-  const thighPlate = shape(plaque([[-.10,0],[.09,0],[.105,-.24],[.055,-.32],[-.075,-.30],[-.115,-.13]], .024,.017));
-  const thighGeometry = bake([part(thighHull,0x263640,[0,0,0]),part(thighPlate,0x526461,[0,-.20,.125],[.94,.69,1]),beam([-.09,-.15,.148],[.09,-.15,.148],.012,C.brass)]);
-  const calf = shape(loft([[.035,.11,.11,0],[-.10,.13,.115,-.01],[-.28,.11,.10,-.005],[-.47,.085,.09,.015]]));
-  const shinShield=armor([[-.117,.044,.077],[-.063,.103,.093],[0,.072,.101],[.101,.094,.063],[.144,-.043,.047],[.082,-.179,.081],[.038,-.41,.08],[0,-.455,.087],[-.039,-.414,.084],[-.071,-.162,.095],[-.124,-.064,.063]],[0,-.104,.155],0x677c7d);
-  const shinGeometry=bake([part(calf,0x363e3c,[0,0,0]),part(shinShield,undefined,[0,0,0]),
-    ...[-1,1].flatMap(side=>[beam([side*.076,.037,.108],[side*.042,-.137,.138],.010,C.ink),
-      beam([side*.042,-.137,.138],[0,-.18,.14],.010,C.ink),
-      beam([side*.087,.041,.113],[side*.052,-.138,.146],.006,C.pale),
-      beam([side*.052,-.138,.146],[0,-.191,.145],.006,C.pale)])]);
-  const bootHull = shape(loft([[-.10,.115,.18,.07],[-.045,.125,.22,.09],[.03,.10,.16,.045],[.12,.083,.09,.01]]));
-  const sole = shape(loft([[-.105,.122,.19,.075],[-.075,.127,.22,.09],[-.052,.12,.21,.09]]));
-  const footGeometry = bake([part(bootHull,C.leather,[0,0,0],[.81,.94,1]),part(sole,C.ink,[0,0,0],[.83,.92,1]),part(sphere,C.slate,[0,-.025,.19],[.085,.039,.12]),beam([-.09,.03,.13],[.09,.03,.13],.012,C.brass)]);
+  // Each leg tapers from the thigh to the knee, expands again at the calf
+  // and finishes in an overlapping ankle cuff, a molded toe and flat welt.
+  const thighHull=shape(loft([
+    [.05,.126,.119,-.008],[-.07,.161,.157,-.012],[-.195,.164,.158,-.006],
+    [-.30,.152,.147,.008],[-.395,.127,.136,.011],[-THIGH,.100,.117,.008],
+  ]));
+  const thighPlate=armor([
+    [-.129,-.195,.120],[0,-.195,.179],[.129,-.195,.120],[.131,-.293,.118],
+    [.083,-.365,.141],[0,-.404,.161],[-.083,-.365,.141],[-.131,-.293,.118],
+  ],[0,-.275,.206],0x51676a);
+  const thighBand=shape(loft([[-.138,.171,.169,0],[-.191,.174,.171,0]],16));
+  const thighGeometry=bake([
+    part(thighHull,0x283441,[0,0,0]),part(thighPlate,undefined,[0,0,0]),
+    part(thighBand,C.leather,[0,0,0]),
+    part(gem,C.brass,[0,-.173,.178],[.038,.041,.012]),
+    part(gem,C.ink,[0,-.173,.185],[.02,.022,.008]),
+    ...[-1,1].map(side=>beam([side*.083,-.365,.145],[0,-.404,.165],.005,C.brass)),
+  ]);
+  const calf=shape(loft([
+    [.048,.105,.113,.01],[-.068,.134,.136,-.012],[-.174,.143,.141,-.022],
+    [-.28,.126,.119,-.022],[-.4,.105,.103,-.008],[-SHIN,.089,.097,.012],
+  ]));
+  const shinShield=armor([
+    [-.115,.014,.088],[0,.094,.12],[.115,.014,.088],[.143,-.115,.056],
+    [.094,-.248,.089],[.069,-.393,.081],[0,-.487,.106],[-.066,-.393,.081],
+    [-.094,-.248,.089],[-.143,-.115,.056],
+  ],[0,-.125,.189],0x5d777b);
+  const kneeCap=armor([
+    [-.114,.037,.087],[0,.096,.123],[.114,.037,.087],[.108,-.060,.117],
+    [0,-.15,.188],[-.108,-.060,.117],
+  ],[0,-.025,.202],0x83918f);
+  const cuff=shape(loft([[-.005,.146,.141,0],[-.028,.152,.147,0],[-.058,.142,.134,0]],14));
+  const shinGeometry=bake([
+    part(calf,0x30363b,[0,0,0]),part(shinShield,undefined,[0,0,0]),
+    part(kneeCap,undefined,[0,0,0]),part(cuff,C.leather,[0,-.034,-.008]),
+    part(cuff,C.leather,[0,-.383,-.004],[.79,.95,.85]),
+    part(cuff,C.brass,[0,-.426,-.004],[.78,.29,.84]),
+    ...[-1,1].flatMap(side=>[
+      beam([side*.106,-.060,.125],[0,-.149,.193],.008,C.stitching),
+      beam([side*.101,-.122,.109],[0,-.239,.172],.007,C.ink),
+    ]),
+  ]);
+  const bootHull=shape(loft([
+    [-.089,.124,.228,.094],[-.046,.133,.233,.098],[.018,.123,.201,.085],
+    [.059,.113,.145,.034],[.099,.101,.108,.014],[.165,.098,.098,.005],
+  ]));
+  const sole=shape(loft([[-ANKLE,.128,.226,.097],[-.092,.138,.242,.099],[-.066,.134,.238,.098]]));
+  const toeCap=shape(loft([
+    [-.073,.123,.133,.213],[-.037,.125,.133,.213],[.014,.106,.107,.202],[.035,.082,.077,.182],
+  ],12));
+  const footGeometry=bake([
+    part(bootHull,C.leather,[0,0,0]),part(sole,C.ink,[0,0,0]),part(toeCap,C.slate,[0,0,0]),
+    ...[-1,1].flatMap(side=>[
+      beam([side*.110,-.012,.272],[side*.066,.023,.289],.008,C.brass),
+      beam([side*.066,.023,.289],[0,.012,.316],.008,C.stitching),
+      beam([side*.115,.005,.130],[side*.075,.052,.158],.013,C.ink),
+      beam([side*.075,.052,.158],[0,.056,.198],.013,C.ink),
+    ]),
+    part(gem,C.brass,[0,.062,.201],[.039,.019,.039],[.51,0,0]),
+  ]);
   const upperHull = shape(loft([[.07,.13,.13,0],[-.06,.135,.13,0],[-.38,.12,.12,0],[-.78,.093,.095,0],[-1.03,.092,.09,0]]));
   const upperArmGeometry = bake([part(upperHull,0x314b54,[0,0,0])]);
   const forearmHull = shape(loft([[.03,.095,.09,0],[-.20,.12,.10,0],[-.55,.118,.11,0],[-.96,.082,.075,0],[-1.04,.08,.075,0]]));
@@ -510,18 +569,20 @@ export function createRangerArt() {
     function mesh(parent:THREE.Object3D,geometry:THREE.BufferGeometry,name:string,material=surface){const object=new THREE.Mesh(geometry,material);object.name=name;object.castShadow=material===surface;object.receiveShadow=material===surface;parent.add(object);return object;}
     const hips=joint(root,'hips',0,1.07,0),torso=joint(hips,'aim');mesh(torso,torsoGeometry,'Fitted oilskin jacket');
     mesh(torso,claspGeometry,'Compass clasp');
-    const neck=joint(torso,'collar',0,.77,0);mesh(neck,neckGeometry,'Raised storm collar');
-    const head=joint(torso,'head',0,.91,.005);
+    const neck=joint(torso,'collar',0,.77,0);neck.scale.set(.91,.97,.95);mesh(neck,neckGeometry,'Raised storm collar');
+    const head=joint(torso,'head',0,.918,.028);
+    head.scale.setScalar(.73);
     mesh(head,face,'Face');
     mesh(head,hairGeometry,'Swept hair');
     mesh(head,earrings,'Ear and hoop');
     const braid=joint(head,'plait');
+    braid.scale.set(1.05,1.22,1.31);braid.position.set(0,-.045,.012);
     mesh(braid,braidGeometry,'Plaited hair');
     const cloak=joint(torso,'mantle',0,.69,-.047);mesh(cloak,mantleGeometry,'Storm mantle');
     const legs=[-1,1].map(side=>{
       const thigh=joint(hips,`thigh ${side}`,side*.17,0,0);mesh(thigh,thighGeometry,'Trouser and thigh panel');
-      const shin=joint(thigh,`shin ${side}`,0,-.50,0);mesh(shin,shinGeometry,'Knee and shaped greave');
-      const foot=joint(shin,`foot ${side}`,0,-.47,0);mesh(foot,footGeometry,'Grounded boot');return {thigh,shin,foot};
+      const shin=joint(thigh,`shin ${side}`,0,-THIGH,0);mesh(shin,shinGeometry,'Knee and shaped greave');
+      const foot=joint(shin,`foot ${side}`,0,-SHIN,0);mesh(foot,footGeometry,'Grounded boot');return {thigh,shin,foot};
     });
     const arms=[-1,1].map(side=>{
       const upper=joint(torso,`upper arm ${side}`);mesh(upper,upperArmGeometry,`Coat sleeve ${side}`);
@@ -547,14 +608,14 @@ export function createRangerArt() {
       // Fade breathing into a stride-locked sway so the exported two-stride loop closes.
       const sway=THREE.MathUtils.lerp(Math.sin(elapsed*2.4),Math.sin(cycle*.5),running);
       const follow=THREE.MathUtils.lerp(Math.cos(elapsed*2.4),Math.cos(cycle*.5),running);
-      hips.position.y=.982+running*(.039-.025*Math.abs(Math.cos(cycle)))+sway*.004;
+      hips.position.y=1.101+running*(.039-.025*Math.abs(Math.cos(cycle)))+sway*.004;
       legs.forEach(({thigh,shin,foot},i)=>{
         const phase=(stride+i*.5)%1,forward=(i===0?.17:-.12)*(1-running)+Math.cos(phase*TAU)*.36*running,lift=phase<.5?0:-Math.sin(phase*TAU)*.17*running;
-        const opening=(i===0?-1:1)*(.17-.11*running);
+        const opening=(i===0?-1:1)*(.15-.09*running);
         thigh.rotation.order='ZXY';thigh.rotation.z=opening;foot.rotation.z=-opening;
-        const drop=(hips.position.y-.108-lift)/Math.cos(opening),reach=Math.min(Math.hypot(drop,forward),.969);
-        const knee=Math.PI-Math.acos(THREE.MathUtils.clamp((.50**2+.47**2-reach**2)/(2*.50*.47),-1,1));
-        thigh.rotation.x=Math.atan2(-forward,drop)-Math.acos(THREE.MathUtils.clamp((.50**2+reach**2-.47**2)/(2*.50*reach),-1,1));
+        const drop=(hips.position.y-ANKLE-lift)/Math.cos(opening),reach=Math.min(Math.hypot(drop,forward),THIGH+SHIN-.001);
+        const knee=Math.PI-Math.acos(THREE.MathUtils.clamp((THIGH**2+SHIN**2-reach**2)/(2*THIGH*SHIN),-1,1));
+        thigh.rotation.x=Math.atan2(-forward,drop)-Math.acos(THREE.MathUtils.clamp((THIGH**2+reach**2-SHIN**2)/(2*THIGH*reach),-1,1));
         shin.rotation.x=knee;foot.rotation.x=-thigh.rotation.x-knee;
       });
       actionTime+=dt;

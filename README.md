@@ -6,7 +6,7 @@ TypeScript + Three.js 的单线战斗开发原型。这是使用原创英雄和�
 
 ## 灰港潮汐 · 试玩
 
-运行 `npm run build:offline` 后用桌面浏览器打开 `dist-offline/hots-aram-offline.html`。旧版私人站点独立部署，可能与当前分支不同。战场需要 WebGL 2。大厅默认展示灰港猎手。选角卡和 HUD 的头像由同一个游戏模型渲染，战场与大厅的实时画面使用同一份 GLB。在大厅左右拖动角色或用箭头切换角度，点击「近看」检查装备，「复位」恢复默认镜头。战斗中会在命中目标上方显示玩家造成和受到的实际伤害。
+运行 `npm run build:offline` 后用桌面浏览器打开 `dist-offline/hots-aram-offline.html`。[公开试玩](https://hots-aram-lab.zjallenjiang.chatgpt.site)独立部署，进入大厅可核对版本号。战场需要 WebGL 2。大厅默认展示灰港猎手。三名英雄的选角卡和 HUD 头像均由各自的游戏模型渲染。大厅和战场共用猎手的 GLB、术士和卫士的程序化网格。在大厅左右拖动角色或用箭头切换角度，点击「近看」检查装备，「复位」恢复默认镜头。战斗中会在命中目标上方显示玩家造成和受到的实际伤害。
 
 右键或 Mac Control + 单击移动/攻击，左键攻击。触控板模式支持左键移动。右下角可选画质与操作方式。把鼠标移到战场，按 Q/W/E/R 朝鼠标位置施法。也可以点技能栏预览射程、弹道或范围，再左键确认。S 停止，Esc 取消瞄准或暂停。训练场开放全部技能。对局中 R 在团队等级 3 解锁，天赋在等级 2 选择。
 
@@ -18,7 +18,7 @@ TypeScript + Three.js 的单线战斗开发原型。这是使用原创英雄和�
 2. 在终端运行 `npm run dev -- --port 5173 --strictPort`。
 3. 打开 **Ports** 面板中 5173 的浏览器预览。端口使用 Codespaces 默认的 **Private** 可见性；确认保持 **Private**。需要重置时，可在 Codespace 终端运行 `gh codespace ports visibility 5173:private -c "$CODESPACE_NAME"`。
 
-这是临时开发预览。停止 Codespace 或开发进程后预览不可用；Codespaces 配置本身不负责发布；上方私人试玩独立托管。无需在本机安装 Unity、Node.js 或美术工具。
+这是临时开发预览。停止 Codespace 或开发进程后预览不可用；Codespaces 配置本身不负责发布；上方公开试玩独立托管。无需在本机安装 Unity、Node.js 或美术工具。
 
 已有 Node.js 24 环境也可运行：
 
@@ -54,7 +54,7 @@ npm run build
 
 ### Offline build and Blender assets
 
-Run `npm run build:offline` to export `dist-offline/hots-aram-offline.html`. Open it in a desktop browser with WebGL 2. The file embeds the runtime, styles, the Pathfinder's textured GLB and portrait, the other original hero meshes, and the arena tower. The build reports raw bytes and estimated gzip/Brotli delivery sizes. The normal `npm run build` still produces the web deployment in `dist/`.
+Run `npm run build:offline` to export `dist-offline/hots-aram-offline.html`. Open it in a desktop browser with WebGL 2. The file embeds the runtime, styles, the Pathfinder's textured GLB, all three portraits, the other original hero meshes, and the arena tower. The build reports raw bytes and estimated gzip/Brotli delivery sizes. The normal `npm run build` still produces the web deployment in `dist/`.
 
 The arena tower was authored in Blender 4.3.2. To regenerate the GLB, run:
 
@@ -75,6 +75,8 @@ python3 tools/art/bind-pathfinder.py dist-offline-base.glb
 npm run dev
 ```
 
-Open `/tools/art/portrait.html` on the development server and save the rendered WebP to `public/models/grayharbor/portrait.webp`. The portrait renderer uses the same model loader, idle pose and lighting as the lobby. The optional texture study script needs the two original design studies and Pillow. The game and GLB export only need the finished maps.
+Open `/tools/art/portrait.html` on the development server and save all three WebP files under `public/models/grayharbor/` with their suggested names. The portrait renderer uses the same model loader, idle pose and lighting as the lobby. The optional texture study script needs the two original design studies and Pillow. The game and GLB export only need the finished maps.
 
 For visual review, inspect the hairline, mantle, braid and lamp from both sides, then enter training at normal zoom. Check the gold player ring, movement, Q hit numbers and E roll. The fallback uses the same procedural geometry without paint if loading fails. Check `#game[data-ranger-asset="bundled"]` before accepting a screenshot.
+
+[三名英雄的造型参考和复核步骤](openspec/changes/3d-fidelity-correction/grayharbor-02.md)

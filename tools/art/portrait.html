@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>灰港猎手 · 头像导出</title>
+<title>灰港潮汐 · 头像导出</title>
 <style>
   body{margin:2rem auto;text-align:center;background:#14202e;color:#a7e6d4;font:16px system-ui}
   canvas{display:block;margin:1rem auto;width:min(384px,100%);height:auto}
@@ -12,48 +12,55 @@
 <main>载入模型…</main>
 <script type="module">
 // From the repository root, run npm run dev, open /tools/art/portrait.html,
-// and save the download to public/models/grayharbor/portrait.webp.
+// and save all three portraits to public/models/grayharbor/.
 import * as THREE from 'three';
 import {HeroModels} from '../../src/model-assets.ts';
 import {HeroShowcase} from '../../src/hero-showcase.ts';
-import {PATHFINDER_ART} from '../../src/pathfinder-art.ts';
+import {HERO_PORTRAITS} from '../../src/pathfinder-art.ts';
 
 const main = document.querySelector('main');
 const models = new HeroModels(() => {});
 const stage = new HeroShowcase();
 let renderer;
 try {
-  if (!await models.loadRanger() || !stage.select('ranger', models)) {
-    throw new Error('未载入灰港猎手模型');
-  }
-  stage.update(0, true);
-  const face = stage.scene.getObjectByName('Face');
-  if (!face) throw new Error('缺少头部网格');
+  if (!await models.loadRanger()) throw new Error('未载入灰港猎手模型');
+  main.replaceChildren();
   const width = 480, height = 576;
   renderer = new THREE.WebGLRenderer({alpha:true, antialias:true});
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.25;
   renderer.setSize(width * 2, height * 2);
-  // Frame relative to the animated head rather than the weapon or the cape.
-  const focus = face.localToWorld(new THREE.Vector3(0,.118,.06));
   const camera = stage.camera;
   camera.fov = 15;
   stage.resize(width, height);
-  camera.position.copy(focus).add(new THREE.Vector3(-1.20,.13,3.61));
-  camera.lookAt(focus);
-  renderer.render(stage.scene, camera);
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(renderer.domElement, 0, 0, width, height);
-  const download = document.createElement('a');
-  download.download = PATHFINDER_ART.portrait.split('/').pop();
-  download.href = canvas.toDataURL('image/webp', .96);
-  if (!download.href.startsWith('data:image/webp;')) throw new Error('请在支持 WebP 导出的浏览器中打开');
-  download.textContent = '下载透明头像';
-  main.replaceChildren(canvas, download);
+  // Each local origin sits at a different point within the animated head.
+  const frames = [
+    ['ranger', 'Face', .11, .06, 2.97, -.32],
+    ['frost', 'open hood', .12, .10, 3.45, .28],
+    ['guardian', 'Swept-comb closed helm', .082, .06, 4.0, -.31],
+  ];
+  for (const [hero, joint, y, z, distance, yaw] of frames) {
+    if (!stage.select(hero, models)) throw new Error('未载入模型 ' + hero);
+    stage.update(0, true);
+    const head = stage.scene.getObjectByName(joint);
+    if (!head) throw new Error('缺少头部网格 ' + joint);
+    const focus = head.localToWorld(new THREE.Vector3(0, y, z));
+    camera.position.copy(focus).add(new THREE.Vector3(Math.sin(yaw)*distance,.13,Math.cos(yaw)*distance));
+    camera.lookAt(focus);
+    renderer.render(stage.scene, camera);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(renderer.domElement, 0, 0, width, height);
+    const download = document.createElement('a');
+    download.download = HERO_PORTRAITS[hero].split('/').pop();
+    download.href = canvas.toDataURL('image/webp', .96);
+    if (!download.href.startsWith('data:image/webp;')) throw new Error('请在支持 WebP 导出的浏览器中打开');
+    download.textContent = '下载 ' + download.download;
+    main.append(canvas, download);
+  }
 } catch (error) {
   main.textContent = error.message;
   throw error;

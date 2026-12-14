@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {ModelInstance} from './model-assets';
 
-const INK = 0x172d3e, NAVY = 0x295675, STEEL = 0x80979d;
-const IVORY = 0xe3e0c8, GOLD = 0xe4ad51, BRONZE = 0x8c673b, SUN = 0xffe7a3;
-const HIP = .98, THIGH = .46, SHIN = .40, ANKLE = .14, TAU = Math.PI * 2;
+const INK = 0x121e31, NAVY = 0x284971, STEEL = 0x687f98;
+const IVORY = 0xe4e4d5, GOLD = 0xe2ad59, BRONZE = 0x90552c, SUN = 0xffe7a3;
+const HIP = 1.165, THIGH = .555, SHIN = .49, ANKLE = .147, TAU = Math.PI * 2;
 
 function plate(profile: readonly (readonly [number, number])[], bevel = .035) {
   const shape = new THREE.Shape();
@@ -72,13 +72,44 @@ export function createGuardianArt() {
     pieces.push(g);
     return g;
   }
+  // Fine fluting and rolled edges catch the key light along the silhouette.
+  const boss = new THREE.SphereGeometry(.5,12,8);
+  const rim = new THREE.TorusGeometry(.46,.044,5,24);
+  const points = new THREE.OctahedronGeometry(.5);
+  const visor = plate([[-.5,.44],[0,.16],[.5,.44],[.4,-.05],[0,-.44],[-.4,-.05]],.018);
+  const tabard = plate([[-.43,.5],[.43,.5],[.5,-.34],[0,-.5],[-.5,-.34]],.02);
+  const sunburst = (y:number,z:number,scale:number) => [
+    stamp(boss,INK,0,y,z,.88*scale,.88*scale,.23*scale),
+    stamp(rim,GOLD,0,y,z+.085*scale,scale,scale,scale),
+    ...Array.from({length:12},(_,i)=>{
+      const a=i*TAU/12;
+      return stamp(points,i%2 ? GOLD : IVORY,Math.sin(a)*scale*.31,y+Math.cos(a)*scale*.31,z+.115*scale,
+        .082*scale,(i%2?.18:.29)*scale,.06*scale,0,0,-a);
+    }),
+    stamp(boss,SUN,0,y,z+.12*scale,.29*scale,.29*scale,.15*scale)
+  ];
   const torsoGeometry = bake(
+    stamp(tabard,BRONZE,0,-.205,.254,.365,.65,.055,-.19),
+    stamp(tabard,NAVY,0,-.19,.266,.327,.58,.054,-.19),
+    stamp(wedge,GOLD,0,-.258,.32,.08,.35,.025,-.19),
+    ...[-1,1].flatMap(side=>[
+      stamp(tabard,INK,side*.22,-.19,-.25,.45,.91,.075,.24,0,side*.15),
+      stamp(tabard,NAVY,side*.22,-.175,-.282,.416,.85,.05,.24,0,side*.15),
+      stamp(block,GOLD,side*.262,-.47,-.39,.408,.022,.031,.24,0,side*.15),
+    ]),
     stamp(breast,INK,0,.38,0,1.12,.88,.87),
     stamp(breast,STEEL,0,.45,.015,1.04,.76,.80),
     // Two sloping breast plates meet at the sun-colored keel.
     stamp(cuirass,IVORY,-.205,.50,.253,.42,.40,.12,.13,-.24,-.14),
     stamp(cuirass,IVORY,.205,.50,.253,.42,.40,.12,.13,.24,.14),
-    stamp(wedge,GOLD,0,.48,.333,.13,.40,.06),
+    stamp(wedge,BRONZE,0,.48,.333,.13,.40,.06),
+    ...sunburst(.54,.38,.23),
+    ...[-1,1].flatMap(side=>[0,1,2].flatMap(i=>[
+      stamp(block,BRONZE,side*.247,.482+i*.059,.333,.31-i*.032,.034,.026,.04,side*.24,side*(.35+.065*i)),
+      stamp(block,GOLD,side*.247,.49+i*.059,.344,.31-i*.032,.022,.019,.04,side*.24,side*(.35+.065*i)),
+      stamp(block,INK,side*.17,.181+i*.055,.282,.302,.055,.063,.12,side*.13,side*.22),
+      stamp(block,STEEL,side*.17,.195+i*.055,.302,.302,.035,.046,.12,side*.13,side*.22),
+    ])),
     stamp(block,BRONZE,0,.10,.015,.76,.15,.59),
     stamp(block,GOLD,0,.105,.335,.21,.15,.075),
     stamp(wedge,INK,0,.10,.38,.09,.08,.018,0,0,Math.PI),
@@ -96,25 +127,39 @@ export function createGuardianArt() {
     stamp(cylinder,IVORY,0,.91,0,.37,.06,.33),
   );
   const headGeometry = bake(
-    stamp(helm,STEEL,0,.15,-.025,.54,.51,.59,-.06),
-    stamp(helm,IVORY,0,.245,-.05,.53,.31,.58,-.06),
-    // A narrow swept comb gives the closed helm a strong profile in the game camera.
-    stamp(crest,BRONZE,0,.405,-.075,.44,.20,.12,0,Math.PI/2),
-    stamp(crest,GOLD,0,.435,-.075,.43,.14,.075,0,Math.PI/2),
-    stamp(cuirass,INK,0,.145,.254,.40,.11,.055,-.10),
-    stamp(block,SUN,-.098,.155,.289,.123,.022,.014,0,-.12),
-    stamp(block,SUN,.098,.155,.289,.123,.022,.014,0,.12),
-    stamp(block,GOLD,0,.19,.282,.38,.041,.035,-.10),
-    stamp(wedge,IVORY,0,.015,.236,.30,.23,.14,.10,0,Math.PI),
-    stamp(wedge,STEEL,0,.02,.313,.10,.16,.035,.10,0,Math.PI),
-    ...[-1,1].map(side=>stamp(cuirass,IVORY,side*.213,.055,.104,.13,.27,.28,.03,side*.18,-side*.16)),
+    stamp(helm,INK,0,.145,0,.45,.456,.48,-.05),
+    stamp(boss,STEEL,0,.218,-.023,.468,.378,.508),
+    stamp(boss,IVORY,0,.255,-.025,.465,.338,.49),
+    stamp(crest,BRONZE,0,.379,-.055,.41,.15,.076,0,Math.PI/2),
+    stamp(crest,GOLD,0,.405,-.052,.416,.132,.042,0,Math.PI/2),
+    stamp(visor,INK,0,.165,.221,.414,.178,.07,-.07),
+    stamp(visor,BRONZE,0,.234,.244,.422,.105,.042),
+    stamp(visor,GOLD,0,.246,.245,.437,.095,.044),
+    stamp(wedge,IVORY,0,.058,.237,.345,.235,.061,.23),
+    stamp(wedge,BRONZE,0,.077,.274,.112,.239,.044,.22),
+    stamp(points,GOLD,0,.083,.302,.078,.195,.038,.22),
+    stamp(points,GOLD,0,.276,.244,.086,.207,.068,.42),
+    ...[-1,1].flatMap(side=>[
+      stamp(points,SUN,side*.095,.163,.263,.136,.033,.026,-.06,0,side*.26),
+      stamp(cuirass,IVORY,side*.171,.043,.11,.118,.212,.239,.03,side*.18,-side*.24),
+      stamp(boss,BRONZE,side*.222,.144,-.004,.085,.188,.184),
+      stamp(rim,GOLD,side*.26,.144,-.004,.152,.152,.152,0,Math.PI/2),
+      stamp(boss,INK,side*.26,.144,-.004,.027,.127,.127),
+      stamp(points,GOLD,side*.278,.144,-.004,.024,.12,.069),
+      ...[0,1,2].map(i=>stamp(block,INK,side*(.066+i*.03),.048+i*.019,.275-i*.004,.012,.07,.012,.2,0,side*.2))
+    ]),
   );
   const armGeometry = [-1,1].map(side => bake(
-    stamp(cylinder,INK,0,-.22,0,.26,.43,.27),
+    stamp(cylinder,INK,0,-.26,0,.26,.54,.27),
+    ...[0,1].flatMap(i=>[
+      stamp(pauldron,BRONZE,side*.044,-.2+i*.074,.01,.53+i*.05,.208,.52+i*.05,.08,0,side*.2),
+      stamp(pauldron,STEEL,side*.044,-.181+i*.074,.01,.53+i*.05,.21,.524+i*.05,.08,0,side*.2),
+    ]),
     stamp(pauldron,BRONZE,side*.045,-.035,.015,.70,.45,.69,.08,0,side*.18),
     stamp(pauldron,IVORY,side*.055,.015,.015,.67,.39,.66,.08,0,side*.18),
     stamp(pauldron,NAVY,side*.085,.083,-.015,.49,.23,.50,.08,0,side*.18),
-    stamp(block,GOLD,side*.14,.11,.184,.12,.055,.08,0,0,side*.18),
+    stamp(points,GOLD,side*.107,.054,.295,.169,.225,.078,.37,0,side*.18),
+    ...[-1,0,1].map(i=>stamp(boss,GOLD,side*.044+i*.138,-.092,.329-Math.abs(i)*.017,.034,.034,.03)),
     stamp(greave,STEEL,0,-.37,.07,.37,.33,.42,-.22),
     stamp(block,GOLD,0,-.27,.245,.25,.07,.045,-.22),
     stamp(pauldron,INK,0,-.54,.12,.28,.20,.30),
@@ -134,6 +179,7 @@ export function createGuardianArt() {
     stamp(wedge,BRONZE,0,.045,.268,.15,.89,.065,0,0,Math.PI),
     stamp(wedge,GOLD,0,.065,.305,.076,.65,.03,0,0,Math.PI),
     stamp(wedge,IVORY,0,-.48,.245,.24,.14,.04),
+    ...sunburst(.029,.335,.34),
     stamp(block,INK,0,-.02,-.14,.19,.55,.15),
   );
   const hammerGeometry = bake(
@@ -157,15 +203,27 @@ export function createGuardianArt() {
     stamp(cylinder,INK,0,-.20,0,.24,.40,.25),
     stamp(greave,STEEL,0,-.19,.045,.37,.37,.38,-.05),
     stamp(pauldron,GOLD,0,-.025,.11,.38,.17,.32,-.10),
-    stamp(cuirass,IVORY,0,-.21,.196,.19,.26,.045,-.05),
+    stamp(cuirass,IVORY,0,-.21,.196,.234,.286,.045,-.05),
+    stamp(crest,BRONZE,0,-.045,.235,.255,.222,.067),
+    stamp(points,GOLD,0,-.05,.281,.192,.188,.095),
+    ...[-1,0,1].map(i=>stamp(wedge,i===0?GOLD:STEEL,i*.068,-.228,.23,.025,.224,.02,-.07,0,-i*.12)),
+    stamp(greave,BRONZE,0,-.343,0,.384,.058,.448),
   );
   const bootGeometry = bake(
     stamp(boot,BRONZE,0,-.082,.075,.41,.13,.55),
     stamp(boot,INK,0,-.045,.075,.40,.16,.54),
     stamp(boot,NAVY,0,.005,.075,.39,.19,.52),
-    stamp(cuirass,STEEL,0,.015,.23,.32,.13,.16,Math.PI/2),
+    stamp(boot,STEEL,0,.004,.165,.382,.158,.378),
+    ...[0,1,2].map(i=>stamp(block,i===2 ? GOLD : IVORY,0,.106-i*.019,.132+i*.079,.316+i*.012,.035,.078,.24)),
   );
-  [block,cuirass,breast,helm,pauldron,greave,boot,shield,wedge,crest,cylinder].forEach(g => g.dispose());
+  [rim,boss,points,visor,tabard,block,cuirass,breast,helm,pauldron,greave,boot,shield,wedge,crest,cylinder].forEach(g => g.dispose());
+  thighGeometry.scale(1.16,THIGH/.46,1.1);
+  shinGeometry.scale(1.14,SHIN/.40,1.1);
+  bootGeometry.scale(1.12,1,1.09);
+  torsoGeometry.scale(.91,1,1);
+  armGeometry.forEach(g=>g.scale(.83,1.05,.87));
+  shieldGeometry.scale(.81,.81,.87);
+  hammerGeometry.scale(.72,.76,.75);
   const material = new THREE.MeshStandardMaterial({vertexColors:true,metalness:.38,roughness:.54});
 
   function instantiate(): ModelInstance {
@@ -181,12 +239,12 @@ export function createGuardianArt() {
     head.position.set(0,.91,.015);
     const arms = armGeometry.map((g,i) => {
       const arm = mesh(g,torso,i ? 'Hammer arm' : 'Shield arm');
-      arm.position.set(i ? .56 : -.56,.70,.015); return arm;
+      arm.position.set(i ? .52 : -.52,.675,.015); return arm;
     });
     const shieldPart = mesh(shieldGeometry,arms[0],'Split-sun tower shield');
-    shieldPart.position.set(-.055,-.27,.37);
+    shieldPart.position.set(-.136,-.424,.395);
     const hammer = mesh(hammerGeometry,arms[1],'Stone-faced war hammer');
-    hammer.position.set(.04,-.53,.17);
+    hammer.position.set(.085,-.566,.194);
     const legs = [-1,1].map(side => ({
       side,
       thigh:mesh(thighGeometry,root,'Armored thigh',false),
@@ -213,17 +271,17 @@ export function createGuardianArt() {
       torso.position.set(0,hipY,hipZ);
       torso.rotation.set(.08*running-.10*windup+.15*hit,.07*step-.22*windup+.33*hit,.025*step);
       head.rotation.set(-torso.rotation.x*.6,-torso.rotation.y*.4,0);
-      arms[0].rotation.set(-.15+.16*step-.32*guard-.12*hit,-.10-.19*guard,-.07);
-      shieldPart.rotation.set(-.29-.15*guard,-.11+.12*guard,-.04);
+      arms[0].rotation.set(-.15+.16*step-.32*guard-.12*hit,-.10-.19*guard,-.14);
+      shieldPart.rotation.set(-.14-.15*guard,-.48+.12*guard,-.04);
       arms[1].rotation.set(-.20-.28*step-1.38*windup-.96*hit,-.18+.57*hit,.11+.21*windup);
-      hammer.rotation.set(.55+.30*windup+2.0*hit,-.08,-.10-.14*windup);
+      hammer.rotation.set(.55+.30*windup+2.0*hit,-.08,-.49-.14*windup);
       torso.position.y += Math.sin(elapsed*2.6)*.006*(1-running);
       legs.forEach((leg,i) => {
         const phase = (cycle+i*.5)%1;
         const stance = .59;
         const swing = Math.max(0,(phase-stance)/(1-stance));
         const travel = phase<stance ? .5-phase/stance : -.5+swing*swing*(3-2*swing);
-        const ankleZ = travel*.55*running;
+        const ankleZ = travel*.55*running-leg.side*.114*(1-running);
         const ankleY = ANKLE+Math.sin(swing*Math.PI)**2*.16*running;
         const dy = ankleY-hipY,dz = ankleZ-hipZ;
         const distance = Math.max(.001,Math.min(Math.hypot(dy,dz),THIGH+SHIN-.001));
@@ -232,7 +290,7 @@ export function createGuardianArt() {
         const length = Math.max(.001,Math.hypot(dy,dz));
         const kneeY = hipY+(dy*along+dz*bend)/length;
         const kneeZ = hipZ+(dz*along-dy*bend)/length;
-        const x = leg.side*.25;
+        const x = leg.side*.274;
         leg.thigh.position.set(x,hipY,hipZ);
         leg.thigh.rotation.x = Math.atan2(hipZ-kneeZ,hipY-kneeY);
         leg.shin.position.set(x,kneeY,kneeZ);
