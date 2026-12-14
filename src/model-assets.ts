@@ -1,29 +1,35 @@
 import * as THREE from 'three';
 import {GLTFLoader,type GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
-import type {Hero} from './contracts';
+import type {Hero,Key} from './contracts';
 import {inspectGLB} from './model-validation';
 import {ModelAnimation,type Motion} from './model-animation';
-import manifest from './model-manifest.json';
+import {createPrismWardenArt} from './prism-warden';
+import {createRangerArt} from './ranger-art';
+import {createGuardianArt} from './guardian-art';
+import {PATHFINDER_ART} from './pathfinder-art';
 
 export type {Motion} from './model-animation';
-interface Template {gltf:GLTF;clips:Partial<Record<Motion,THREE.AnimationClip>>;height:number}
-export interface ModelInstance {root:THREE.Group;update(motion:'idle'|'run',dt:number,rate?:number):void;play(motion:'attack'|'cast'):void;dispose():void}
+interface Template {gltf:GLTF;clips:Partial<Record<Motion,THREE.AnimationClip>>;height:number;bundledRanger:boolean}
+export interface ModelInstance {root:THREE.Group;projectileAnchor?:THREE.Object3D;update(motion:'idle'|'run',dt:number,rate?:number):void;play(motion:'attack'|'cast',ability?:Key):void;dispose():void}
 export class HeroModels {
   private templates=new Map<Hero,Template>();
   private generations=new Map<Hero,number>();
   private dead=false;
   constructor(private changed:(hero:Hero)=>void){}
-  async loadDefaults(){
-    await Promise.all(Object.entries(manifest).map(async([hero,entry])=>{
-      if(!entry.url)return;
-      try {
-        const response=await fetch(entry.url);if(!response.ok)throw new Error('Model request failed');
-        await this.import(hero as Hero,await response.arrayBuffer(),hero==='frost');
-      }catch(error){console.warn(`Hero model ${hero} not available`,error);document.dispatchEvent(new CustomEvent("hots:model-error",{detail:{hero}}));}
-    }));
+  private readonly originals: Record<Hero,{instantiate():ModelInstance;dispose():void}>= {
+    frost:createPrismWardenArt(),ranger:createRangerArt(),guardian:createGuardianArt(),
+  };
+  async loadRanger() {
+    if (this.dead || this.generations.has('ranger')) return false;
+    const response = await fetch(PATHFINDER_ART.model);
+    if (!response.ok) throw new Error('Unable to read the bundled Grayharbor Pathfinder asset.');
+    const data = await response.arrayBuffer();
+    if (this.dead || this.generations.has('ranger')) return false;
+    await this.import('ranger',data,true);
+    return true;
   }
-  async import(hero:Hero,data:ArrayBuffer,jainaProfile=false){
+  async import(hero:Hero,data:ArrayBuffer,bundledRanger=false){
     const report=inspectGLB(data);
     const generation=(this.generations.get(hero)??0)+1;this.generations.set(hero,generation);
     const gltf=await new GLTFLoader().parseAsync(data,'');
@@ -35,21 +41,16 @@ export class HeroModels {
     for(const [motion,pattern] of Object.entries({idle:/stand|idle/i,run:/walk|run/i,attack:/attack/i,cast:/spell(?!.*channel)|cast/i})){
       const clip=gltf.animations.find(c=>pattern.test(c.name));if(clip)clips[motion as Motion]=clip;
     }
-    if(jainaProfile){
-      const names={idle:'Stand Ready',run:'Walk',attack:'Attack - 1',cast:'Spell Two'} as const;
-      for(const motion of Object.keys(names) as Motion[]){
-        const clip=gltf.animations.find(c=>c.name===names[motion]);if(clip)clips[motion]=clip;
-      }
-    }
     const previous=this.templates.get(hero);
-    this.templates.set(hero,{gltf,clips,height:hero==='guardian'?2.3:2.6});
+    this.templates.set(hero,{gltf,clips,height:hero==='guardian'?2.3:2.6,bundledRanger});
     // Remove old instances before releasing the shared geometry and textures.
     this.changed(hero);if(previous)disposeGLTF(previous.gltf);
     const missing=(['idle','run','attack'] as Motion[]).filter(key=>!clips[key]);
     return `已导入：${report.meshes} 个网格，${report.animations} 段动作，${report.images} 张贴图。${missing.length?'缺少动作：'+missing.join(' / ')+'，尚未通过验收。':'基础动作齐全；外观、特效及性能仍需人工验收。'}`;
   }
   instantiate(hero:Hero):ModelInstance|null {
-    const t=this.templates.get(hero);if(!t)return null;
+    if(this.dead)return null;
+    const t=this.templates.get(hero);if(!t)return this.originals[hero].instantiate();
     const scene=clone(t.gltf.scene);
     // Measure the actual idle pose, not the unanimated bind pose.
     const pose=new THREE.AnimationMixer(scene);
@@ -64,10 +65,28 @@ export class HeroModels {
     // Preserve the authored X/Z pivot: a staff or cape must not shift the actor's center.
     scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=true;o.receiveShadow=true;}});
     const animation=new ModelAnimation(scene,t.clips);
-    return {root,update(motion,dt,rate){animation.update(motion,dt,rate);},play(motion){animation.play(motion);},
+    const projectileAnchor=scene.getObjectByName('projectile_origin');
+    const rollPivot=new THREE.Group();
+    if(t.bundledRanger){
+      root.remove(grounded);root.add(rollPivot);rollPivot.add(grounded);
+      rollPivot.position.y=1.03/scale;grounded.position.y-=rollPivot.position.y;
+    }
+    let rollAge=Infinity;
+    return {root,projectileAnchor,update(motion,dt,rate){
+      animation.update(motion,dt,rate);
+      if(t.bundledRanger){
+        rollAge+=Math.max(0,dt);
+        const phase=Math.min(1,rollAge/.32);
+        rollPivot.rotation.x=phase===1?0:2*Math.PI*(phase*phase*(3-2*phase));
+        rollPivot.scale.setScalar(1-.12*Math.sin(Math.PI*phase));
+      }
+    },play(motion,ability){
+      if(t.bundledRanger&&ability==='e'){rollAge=0;return;}
+      animation.play(motion);
+    },
       dispose(){animation.dispose();scene.traverse(o=>{if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});root.removeFromParent();}};
   }
-  dispose(){this.dead=true;this.templates.forEach(t=>disposeGLTF(t.gltf));this.templates.clear();}
+  dispose(){this.dead=true;this.templates.forEach(t=>disposeGLTF(t.gltf));this.templates.clear();Object.values(this.originals).forEach(art=>art.dispose());}
 }
 function disposeGLTF(gltf:GLTF){
   const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>(),textures=new Set<THREE.Texture>();

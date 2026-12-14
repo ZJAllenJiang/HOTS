@@ -5,7 +5,7 @@ import type {HeroModels, ModelInstance} from './model-assets';
 /** Use the arena renderer for a separately lit, animated hero portrait. */
 export class HeroShowcase {
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(31, 1, .1, 40);
+  readonly camera = new THREE.PerspectiveCamera(24, 1, .1, 40);
   private model: ModelInstance | null = null;
   private hero?: Hero;
   private elapsed = 0;
@@ -13,12 +13,22 @@ export class HeroShowcase {
   private height = 2.6;
   private width = 2.6;
 
+  private readonly key = new THREE.DirectionalLight(0xffe1ba, 2.8);
+  private readonly rim = new THREE.DirectionalLight(0x6abfff, 2.8);
+  private readonly fill = new THREE.HemisphereLight(0xd8e9ff, 0x605568, 2);
+  private readonly ground = new THREE.Mesh(new THREE.PlaneGeometry(2.18,1.42),new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader:'varying vec2 st;void main(){float l=length((st-0.5)*2.0);float a=0.58*(1.0-smoothstep(0.08,1.0,l));gl_FragColor=vec4(0.014,0.014,0.029,a);}',
+  }));
   constructor() {
-    const key = new THREE.DirectionalLight(0xffe1ba, 2.8);
-    key.position.set(4, 6, 6);
-    const rim = new THREE.DirectionalLight(0x6abfff, 2.8);
-    rim.position.set(-4, 2, -4);
-    this.scene.add(key, rim, new THREE.HemisphereLight(0xd8e9ff, 0x605568, 2));
+    this.key.position.set(4, 6, 6);
+    this.rim.position.set(-4, 2, -4);
+    this.ground.rotation.x=-Math.PI/2;
+    this.ground.position.y=.003;
+    this.ground.visible=false;
+    this.ground.renderOrder=-10;
+    this.scene.add(this.key, this.rim, this.fill, this.ground);
   }
 
   select(hero: Hero, models: Pick<HeroModels, 'instantiate'>) {
@@ -29,6 +39,15 @@ export class HeroShowcase {
     if (!this.model) return false;
     this.model.update('idle', 0);
     this.scene.add(this.model.root);
+    // Neutral light keeps the Pathfinder's teal cloth and warm lens distinct.
+    const ranger=hero==='ranger';
+    this.key.color.setHex(ranger?0xffeee8:0xffe1ba);
+    this.key.intensity=ranger?2.25:2.8;
+    this.key.position.set(ranger?-3:4,6,6);
+    this.rim.color.setHex(ranger?0x9da9ff:0x6abfff);
+    this.rim.intensity=ranger?2.05:2.8;
+    this.fill.intensity=ranger?1.78:2;
+    this.ground.visible=true;
     const bounds = new THREE.Box3().setFromObject(this.model.root);
     bounds.getCenter(this.center);
     const size = bounds.getSize(new THREE.Vector3());
@@ -42,15 +61,20 @@ export class HeroShowcase {
     this.camera.updateProjectionMatrix();
   }
 
-  update(dt: number, reducedMotion: boolean) {
+  update(dt: number, reducedMotion: boolean, view?:import('./studio-controls').StudioView) {
     if (!reducedMotion) this.elapsed += dt;
     this.model?.update('idle', reducedMotion ? 0 : dt);
-    const azimuth = .48 + (reducedMotion ? 0 : Math.sin(this.elapsed * .55) * .17);
-    const span = Math.max(this.height * 1.26, this.width * 1.22 / this.camera.aspect);
+    const azimuth = view?.yaw ?? (.35 + (reducedMotion ? 0 : Math.sin(this.elapsed * .55) * .14));
+    const close = view?.close;
+    const span = close ? Math.max(this.height*.60, 1.14/this.camera.aspect)
+                       : Math.max(this.height*1.15, this.width*1.14/this.camera.aspect);
+    const x = close ? 0 : this.center.x, y = close ? this.height*.76 : this.center.y;
+    const z = close ? 0 : this.center.z;
     const radius = span / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
-    this.camera.position.set(this.center.x + Math.sin(azimuth) * radius,
-      this.center.y + radius * .17, this.center.z + Math.cos(azimuth) * radius);
-    this.camera.lookAt(this.center);
+    this.camera.position.set(x + Math.sin(azimuth) * radius,
+      y + radius * (close ? .045 : .06), z + Math.cos(azimuth) * radius);
+    this.camera.lookAt(x,y,z);
+    return azimuth;
   }
 
   invalidate(hero: Hero) {
@@ -62,5 +86,12 @@ export class HeroShowcase {
     this.model = null;
     this.hero = undefined;
     this.elapsed = 0;
+    this.ground.visible=false;
+  }
+
+  dispose(){
+    this.clear();
+    this.ground.geometry.dispose();
+    this.ground.material.dispose();
   }
 }

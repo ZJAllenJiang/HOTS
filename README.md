@@ -1,14 +1,14 @@
 # HOTS ARAM Lab — 浏览器战斗原型
 
-TypeScript + Three.js 的单线战斗开发原型。它用于验证浏览器输入、战斗模拟、场景表现与人机对局循环；目前使用原创几何占位表现和简化机制，**不代表已还原《风暴英雄》英雄、地图、技能或天赋，也没有多人联机服务**。
+TypeScript + Three.js 的单线战斗开发原型。这是使用原创英雄和场景素材的 3D 单线人机战斗原型。
 
 设计提案保留自 [PR #1](https://github.com/ZJAllenJiang/HOTS/pull/1) 的 `docs/browser-aram-design` 分支。提案中的阶段目标与待办保持原样；当前实现证据单独记录在 [实施状态](docs/implementation-status.md)，避免把设计目标当成已交付能力。
 
-## 在线试玩
+## 灰港潮汐 · 试玩
 
-已部署：[HOTS ARAM Lab](https://hots-aram-lab.zjallenjiang.chatgpt.site/)。站点访问范围沿用现有配置。当前修正分支仅支持 WebGL 2 的 3D 战场；图形不可用时停止游戏并显示恢复提示。没有 2D 降级。吉安娜已接入带贴图和动画的 HOTS 社区移植模型；其余英雄仍为占位模型，技能仍为原型。
+运行 `npm run build:offline` 后用桌面浏览器打开 `dist-offline/hots-aram-offline.html`。[公开试玩](https://hots-aram-lab.zjallenjiang.chatgpt.site)独立部署，进入大厅可核对版本号。没有 WebGL 2 时仍可在大厅切换三名英雄的静态全身预览。实时旋转和战场需要 WebGL 2。大厅默认展示灰港猎手。三名英雄的选角卡和 HUD 头像均由各自的游戏模型渲染。大厅和战场共用猎手的 GLB、术士和卫士的程序化网格。在大厅左右拖动角色或用箭头切换角度，点击「近看」检查装备，「复位」恢复默认镜头。战斗中会在命中目标上方显示玩家造成和受到的实际伤害。
 
-右键或 Mac Control + 单击移动/攻击，左键攻击；触控板模式支持左键移动。右下角可选画质与操作方式。Q/W/E/R 朝鼠标位置施法，点击技能栏后左键选目标；S 停止，Esc 暂停。R 在实验等级 3 解锁，天赋在等级 2 选择。这里的规则是原型规则。
+右键或 Mac Control + 单击移动/攻击，左键攻击。触控板模式支持左键移动。右下角可选画质与操作方式。把鼠标移到战场，按 Q/W/E/R 朝鼠标位置施法。也可以点技能栏预览射程、弹道或范围，再左键确认。S 停止，Esc 取消瞄准或暂停。训练场开放全部技能。对局中 R 在团队等级 3 解锁，天赋在等级 2 选择。
 
 [发布验证记录](docs/release-validation.md)区分已验证玩法与尚未验证的 3D 视觉。
 
@@ -18,7 +18,7 @@ TypeScript + Three.js 的单线战斗开发原型。它用于验证浏览器输�
 2. 在终端运行 `npm run dev -- --port 5173 --strictPort`。
 3. 打开 **Ports** 面板中 5173 的浏览器预览。端口使用 Codespaces 默认的 **Private** 可见性；确认保持 **Private**。需要重置时，可在 Codespace 终端运行 `gh codespace ports visibility 5173:private -c "$CODESPACE_NAME"`。
 
-这是临时开发预览。停止 Codespace 或开发进程后预览不可用；Codespaces 配置本身不负责发布；上方私人试玩独立托管。无需在本机安装 Unity、Node.js 或美术工具。
+这是临时开发预览。停止 Codespace 或开发进程后预览不可用；Codespaces 配置本身不负责发布；上方公开试玩独立托管。无需在本机安装 Unity、Node.js 或美术工具。
 
 已有 Node.js 24 环境也可运行：
 
@@ -44,17 +44,17 @@ npm run build
 - [阶段与验收清单](openspec/changes/browser-aram-foundation/tasks.md)
 - [当前实现状态与缺口](docs/implementation-status.md)
 
-视觉与手感样片（M0）需要真实素材管线、动画与性能证据；完整人机首版（M2）需要固定原作 build 的完整技能/天赋与规则验收；联机首版（M3）需要权威服务器与多客户端测试。目前的可运行原型不能替代这些验收。
+3D 视觉与手感验收需要素材、动画和实机性能证据。人机首版需要完整的技能与天赋验证。联机首版需要权威服务器与多客户端测试。
 
-仓库 MIT LICENSE 适用于项目原创代码/文档；第三方依赖与外部素材分别遵守其许可。当前未引入或分发暴雪原作素材。
+仓库 MIT LICENSE 适用于项目原创代码/文档；第三方依赖与外部素材分别遵守其许可。当前试玩使用原创模型和特效。
 
 ## 3D 修正进度
 
-见 [3D、模型与节奏修正记录](docs/changes/2026-11-08-3d-correction.md)。吉安娜模型候选已完成转换、格式和离线画面检查，并部署到第三版。详见 [模型接入记录](docs/assets/jaina-integration.md)。原版技能、特效和真实 Mac/Windows 浏览器验收仍未完成。
+[实施状态](docs/implementation-status.md) 记录当前 3D 素材、特效、伤害飘字与实机验收进度。
 
 ### Offline build and Blender assets
 
-Run `npm run build:offline` to export `dist-offline/hots-aram-offline.html`. Open it in a desktop browser with WebGL 2. The file embeds the runtime, styles, Jaina model and portrait, and arena tower. The build reports raw bytes and estimated gzip/Brotli delivery sizes. The normal `npm run build` still produces the web deployment in `dist/`.
+Run `npm run build:offline` to export `dist-offline/hots-aram-offline.html`. Open it in a desktop browser with WebGL 2. The file embeds the runtime, styles, the Pathfinder's textured GLB, all three portraits, the other original hero meshes, and the arena tower. The build reports raw bytes and estimated gzip/Brotli delivery sizes. The normal `npm run build` still produces the web deployment in `dist/`.
 
 The arena tower was authored in Blender 4.3.2. To regenerate the GLB, run:
 
@@ -63,3 +63,20 @@ blender -b --factory-startup --python-exit-code 1 --python tools/blender/arcane_
 ```
 
 Pass an additional `.blend` path to save an editable Blender scene. Both teams reuse the same 980-triangle mesh and select their own rune and crystal colors in Three.js. The GLB is 55,424 bytes.
+
+
+### Grayharbor Pathfinder
+
+The runtime loads the checked-in model directly. To rebuild from the mesh source and the three painted maps in `tools/art`, install NumPy in your Python environment, then run these commands from the repository root.
+
+```sh
+node_modules/.bin/vite-node tools/export-hunter.mjs -- dist-offline-base.glb
+python3 tools/art/bind-pathfinder.py dist-offline-base.glb
+npm run dev
+```
+
+Open `/tools/art/portrait.html` on the development server and save all six WebP files under `public/models/grayharbor/` with their suggested names. The portrait renderer uses the same model loader, idle pose and lighting as the lobby. The optional texture study script needs the two original design studies and Pillow. The game and GLB export only need the finished maps.
+
+For visual review, inspect the hairline, mantle, braid and lamp from both sides, then enter training at normal zoom. Check the gold player ring, movement, Q hit numbers and E roll. The fallback uses the same procedural geometry without paint if loading fails. Check `#game[data-ranger-asset="bundled"]` before accepting a screenshot.
+
+[三名英雄的造型参考和复核步骤](openspec/changes/3d-fidelity-correction/grayharbor-02.md)

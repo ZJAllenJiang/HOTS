@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>灰港潮汐 · 头像与全身图导出</title>
+<style>
+  body{margin:2rem auto;text-align:center;background:#14202e;color:#a7e6d4;font:16px system-ui}
+  canvas{display:block;margin:1rem auto;width:min(384px,100%);height:auto}
+  a{color:inherit}
+</style>
+<body>
+<main>载入模型…</main>
+<script type="module">
+// From the repository root, run npm run dev, open /tools/art/portrait.html,
+// and save all six images to public/models/grayharbor/.
+import * as THREE from 'three';
+import {HeroModels} from '../../src/model-assets.ts';
+import {HeroShowcase} from '../../src/hero-showcase.ts';
+import {HERO_PORTRAITS, HERO_FULL_VIEWS} from '../../src/pathfinder-art.ts';
+
+const main = document.querySelector('main');
+const models = new HeroModels(() => {});
+const stage = new HeroShowcase();
+let renderer;
+try {
+  if (!await models.loadRanger()) throw new Error('未载入灰港猎手模型');
+  main.replaceChildren();
+  const width = 480, height = 576;
+  renderer = new THREE.WebGLRenderer({alpha:true, antialias:true});
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.25;
+  const camera = stage.camera;
+  camera.fov = 15;
+  stage.resize(width, height);
+  // Each local origin sits at a different point within the animated head.
+  const frames = [
+    ['ranger', 'Face', .11, .06, 2.97, -.32],
+    ['frost', 'open hood', .12, .10, 3.45, .28],
+    ['guardian', 'Swept-comb closed helm', .082, .06, 4.0, -.31],
+  ];
+  for (const [hero, joint, y, z, distance, yaw] of frames) {
+    if (!stage.select(hero, models)) throw new Error('未载入模型 ' + hero);
+    stage.update(0, true);
+    const head = stage.scene.getObjectByName(joint);
+    if (!head) throw new Error('缺少头部网格 ' + joint);
+    const focus = head.localToWorld(new THREE.Vector3(0, y, z));
+    camera.position.copy(focus).add(new THREE.Vector3(Math.sin(yaw)*distance,.13,Math.cos(yaw)*distance));
+    camera.lookAt(focus);
+    save(HERO_PORTRAITS[hero], width, height);
+
+    // The whole silhouette must fit, including the tallest crystal and both boots.
+    camera.fov = 18;
+    stage.resize(768, 896);
+    camera.position.set(2.26, 1.84, 9.88);
+    camera.lookAt(0, 1.39, 0);
+    save(HERO_FULL_VIEWS[hero], 768, 896);
+    camera.fov = 15;
+    stage.resize(width, height);
+  }
+  function save(path, width, height) {
+    renderer.setSize(width * 2, height * 2);
+    renderer.render(stage.scene, camera);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(renderer.domElement, 0, 0, width, height);
+    const download = document.createElement('a');
+    download.download = path.split('/').pop();
+    download.href = canvas.toDataURL('image/webp', .96);
+    if (!download.href.startsWith('data:image/webp;')) throw new Error('请在支持 WebP 导出的浏览器中打开');
+    download.textContent = '下载 ' + download.download;
+    main.append(canvas, download);
+  }
+} catch (error) {
+  main.textContent = error.message;
+  throw error;
+} finally {
+  stage.dispose();
+  models.dispose();
+  renderer?.dispose();
+}
+</script>
+</body>
+</html>

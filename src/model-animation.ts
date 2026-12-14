@@ -24,8 +24,8 @@ export class ModelAnimation {
     if(this.current&&next!==this.current)next.crossFadeFrom(this.current,.12);
     next.play();this.current=next;this.oneShot=once;
   }
-  play(motion:'attack'|'cast') {
-    const clip=this.clips[motion]??(motion==='cast'?this.clips.attack:undefined);
+  play(motion:'attack'|'cast',override?:THREE.AnimationClip) {
+    const clip=override??this.clips[motion]??(motion==='cast'?this.clips.attack:undefined);
     if(clip)this.switchTo(clip,true);
   }
   update(motion:'idle'|'run',dt:number,rate=1) {
