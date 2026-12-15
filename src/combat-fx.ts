@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {spellShapes} from './spell-shapes';
 import type { Effect, Hero, Key } from './contracts';
 
 const TAU = Math.PI * 2;
@@ -7,58 +8,32 @@ const BASIC_ATTACK_LIMIT = 10;
 const TEAM_COLOR = [0x56dcff, 0xff7690] as const;
 const LEGACY_ABILITIES: Partial<Record<string, Key>> = { shot: 'q', burst: 'w', heal: 'e', ultimate: 'r' };
 const PALETTE: Record<Hero, { color: number; highlight: number; shadow: number }> = {
-  frost: { color: 0x85baff, highlight: 0xe8fcff, shadow: 0x38387e },
-  ranger: { color: 0x9ef2ba, highlight: 0xfff2b8, shadow: 0x225443 },
-  guardian: { color: 0xffb950, highlight: 0xfff0be, shadow: 0x80451e },
+  frost: { color: 0x66afff, highlight: 0xe8fcff, shadow: 0x21165e },
+  ranger: { color: 0x3cf5cc, highlight: 0xfff2b8, shadow: 0x062e39 },
+  guardian: { color: 0xffb950, highlight: 0xfff0be, shadow: 0x5c270c },
 };
 
-function shape(points: readonly (readonly [number, number])[]): THREE.ShapeGeometry {
-  return new THREE.ShapeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))));
-}
-
-function star(points: number, indentation: number): THREE.ShapeGeometry {
-  return shape(Array.from({ length: points * 2 }, (_, index) => {
-    const angle = index * Math.PI / points;
-    const radius = index % 2 ? indentation : 1;
-    return [Math.sin(angle) * radius, Math.cos(angle) * radius] as const;
-  }));
-}
-
-function createGeometries() {
-  return {
-    thinRing: new THREE.RingGeometry(.964, 1, 48),
-    broadRing: new THREE.RingGeometry(.91, 1, 48),
-    hexRing: new THREE.RingGeometry(.94, 1, 6),
-    disc: new THREE.CircleGeometry(1, 48),
-    box: new THREE.BoxGeometry(1, 1, 1),
-    crystal: new THREE.OctahedronGeometry(1),
-    pillar: new THREE.CylinderGeometry(.65, 1, 1, 6),
-    wind: new THREE.RingGeometry(.89, 1, 24, 1, 0, Math.PI * 1.2),
-    arrow: shape([[0, 1], [.56, -.14], [.15, .03], [.15, -.92], [-.15, -.92], [-.15, .03], [-.56, -.14]]),
-    shield: shape([[-.65, .7], [.65, .7], [.6, -.18], [0, -.88], [-.6, -.18]]),
-    frostMark: star(6, .37),
-    rangerMark: star(4, .25),
-    rangerNova: star(8, .46),
-  };
-}
-
-function material(color: number) {
-  return new THREE.MeshBasicMaterial({
-    color, transparent: true, opacity: 0, depthWrite: false, toneMapped: false,
+function material(color: number, additive=false) {
+  const mat=new THREE.MeshBasicMaterial({
+    color, vertexColors:true, transparent:true, opacity:0, depthWrite:false, toneMapped:false,
+    side:THREE.DoubleSide, blending:additive?THREE.AdditiveBlending:THREE.NormalBlending,
   });
+  mat.forceSinglePass=true;
+  return mat;
 }
 
 function createMaterials(hero: Hero, team: number) {
   const palette = PALETTE[hero];
   return {
     team: material(TEAM_COLOR[team === 0 ? 0 : 1]),
-    color: material(palette.color),
-    highlight: material(palette.highlight),
+    color: material(palette.color,true),
+    highlight: material(palette.highlight,true),
     shadow: material(palette.shadow),
+    facets: material(0xffffff),
   };
 }
 
-type Geometries = ReturnType<typeof createGeometries>;
+type Geometries = ReturnType<typeof spellShapes>;
 type Materials = ReturnType<typeof createMaterials>;
 type Animate = (progress: number) => void;
 
@@ -72,6 +47,7 @@ interface EffectView {
 
 function mesh(root: THREE.Group, geometry: THREE.BufferGeometry, mat: THREE.MeshBasicMaterial) {
   const part = new THREE.Mesh(geometry, mat);
+  part.renderOrder = mat.blending === THREE.AdditiveBlending ? 6 : 5;
   root.add(part);
   return part;
 }
@@ -99,213 +75,191 @@ function fadeAfter(progress: number, start: number): number {
   return 1 - unitProgress((progress - start) / (1 - start));
 }
 
-function attack(root: THREE.Group, geo: Geometries, mats: Materials): Animate {
-  const pulse = ground(root, geo.broadRing, mats.team, .52, .025);
-  const spark = mesh(root, geo.crystal, mats.highlight);
-  spark.position.y = .63;
-  spark.rotation.z = .4;
-
-  return progress => {
-    const expansion = .5 + .45 * easeOut(progress);
-    pulse.scale.set(expansion, expansion, 1);
-    mats.team.opacity = .65 * (1 - progress);
-    mats.highlight.opacity = .8 * (1 - progress);
-    spark.scale.set(.12, .23 + .27 * progress, .12);
-    spark.position.y = .63 + .4 * progress;
+// A quick directional glint for a normal attack. Keep lane chip hits particularly small.
+function attack(root:THREE.Group, geo:Geometries, mats:Materials, effect:Effect):Animate {
+  const {origin}=effect;
+  const dx=(origin?.x??effect.x)-effect.x, dz=(origin?.z??effect.z)-effect.z;
+  const span=Math.hypot(dx,dz);
+  const reach=effect.minionAttack?Math.min(span,.95):Math.min(span,7);
+  const spark=ground(root,geo.bloom,mats.highlight,1,.8);
+  const cut=mesh(root,geo.streak,mats.team);
+  cut.position.y=.8;
+  cut.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(dx,.22,dz).normalize());
+  return t=>{
+    const fade=1-t;
+    mats.team.opacity=fade*(effect.minionAttack?.56:.84);
+    mats.highlight.opacity=fade;
+    spark.scale.setScalar((effect.minionAttack?.43:.76)*(.65+.35*fade));
+    cut.scale.set(.23,reach*.5*fade,.23);
   };
 }
 
-function impact(root: THREE.Group, geo: Geometries, mats: Materials, effect: Effect, hero: Hero, radius: number): Animate {
-  const slam = hero === 'guardian';
-  const arrow = hero === 'ranger';
-  const outline = ground(root, geo.broadRing, mats.team, radius, .04);
-  const stamp = ground(root, slam ? geo.shield : geo.disc, mats.shadow, radius * .8, .02);
-  const direction = effect.origin ? Math.atan2(effect.z - effect.origin.z, effect.x - effect.origin.x) : Math.PI / 4;
-  const point = arrow
-    ? ground(root, geo.arrow, mats.highlight, radius, .21, -Math.PI / 2 - direction)
-    : mesh(root, slam ? geo.pillar : geo.crystal, mats.highlight);
-  const chips = Array.from({ length: slam ? 6 : 5 }, (_, index) => {
-    const angle = slam ? index * TAU / 6 : direction + (index - 2) * .49;
-    const fragment = mesh(root, slam ? geo.pillar : arrow ? geo.box : geo.crystal, mats.color);
-    fragment.rotation.set(0, -angle, .65);
-    return { fragment, angle, length: .34 + (index % 3) * .16 };
+function impact(root:THREE.Group, geo:Geometries, mats:Materials, effect:Effect, hero:Hero, radius:number):Animate {
+  const slam=hero==='guardian';
+  const ice=hero==='frost';
+  const direction=effect.origin?Math.atan2(effect.z-effect.origin.z,effect.x-effect.origin.x):0;
+  const crest=ground(root,geo.wave,slam?mats.team:mats.color,radius,.05);
+  const flash=ground(root,geo.bloom,mats.highlight,1,slam?.24:1.02);
+  const dust=mesh(root,geo.dust,mats.highlight);
+  const shards=Array.from({length:slam?8:6},(_,i)=>{
+    const a=slam?i*TAU/8:direction+(i-2.5)*.52;
+    const part=mesh(root,ice?geo.prism:slam?geo.light:geo.streak,ice?mats.facets:mats.highlight);
+    part.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),
+      new THREE.Vector3(Math.cos(a),slam?.22:.35+(i%3)*.48,Math.sin(a)).normalize());
+    return {part,x:Math.cos(a),z:Math.sin(a),length:.58+((i*5)%7)*.12};
+  });
+  return t=>{
+    const fade=fadeAfter(t,.08), expand=easeOut(t*1.65);
+    mats.highlight.opacity=fade;
+    mats.facets.opacity=mats.color.opacity=.94*fade;
+    mats.team.opacity=.84*fade;
+    crest.scale.setScalar(radius*(slam?1:.28+1.14*expand));
+    flash.scale.setScalar(radius*(.8+.68*expand)*fade);
+    dust.scale.set(radius*expand,1.7*expand,radius*expand);
+    dust.position.y=flash.position.y;
+    for(const {part,x,z,length} of shards) {
+      const distance=slam?radius*.67*expand:expand*length;
+      part.position.set(x*distance,slam?.14:.48+Math.sin(t*Math.PI)*.78,z*distance);
+      const width=(ice?.2:slam?.78:.31)*fade;
+      part.scale.set(width,length*fade*(slam?.56:.71),width);
+    }
+  };
+}
+
+function telegraph(root:THREE.Group, geo:Geometries, mats:Materials, radius:number):Animate {
+  const edge=ground(root,geo.edge,mats.team,radius,.062);
+  edge.name='area-edge';
+  const pool=ground(root,geo.wash,mats.team,radius,.014);
+  pool.renderOrder=4;
+  const countdown=ground(root,geo.currents,mats.highlight,radius,.05);
+  countdown.name='warning-countdown';
+  const center=ground(root,geo.bloom,mats.color,radius*.24,.025);
+  return t=>{
+    mats.team.opacity=.38+.23*t;
+    mats.color.opacity=.6;
+    mats.highlight.opacity=.52+.42*t;
+    countdown.scale.setScalar(radius*(.9-.69*t));
+    countdown.rotation.z=t*1.14;
+    center.scale.setScalar(radius*(.14+.16*t));
+  };
+}
+
+function area(root:THREE.Group, geo:Geometries, mats:Materials, hero:Hero, radius:number, ultimate:boolean):Animate {
+  const ice=hero==='frost', rain=hero==='ranger';
+  const edge=ground(root,geo.edge,mats.team,radius,.062);
+  edge.name='area-edge';
+  const pool=ground(root,geo.wash,mats.shadow,radius,.012);
+  pool.renderOrder=4;
+  const swirl=ground(root,ice?geo.currents:geo.crescent,mats.color,radius*.84,.05);
+  const flare=ground(root,geo.bloom,mats.color,radius,.038);
+  const shock=ground(root,geo.wave,mats.highlight,radius*.6,.03);
+  shock.name='area-shock';
+  const motes=mesh(root,geo.dust,mats.highlight);
+  const pattern=ultimate?ground(root,ice?geo.cracks:rain?geo.stars:geo.sun,mats.color,radius,.088):null;
+  if(pattern)pattern.name='ultimate-'+hero;
+  const core=ultimate?mesh(root,ice?geo.prism:rain?geo.streak:geo.light,ice?mats.facets:mats.highlight):null;
+  const count=ultimate?10:ice?6:7;
+  const pieces=Array.from({length:count},(_,i)=>{
+    const angle=i*TAU/count+.27;
+    const part=mesh(root,ice?geo.prism:rain?geo.streak:geo.light,ice?mats.facets:mats.highlight);
+    part.name=hero+'-impact-piece';
+    const reach=radius*(.44+.34*((i*5)%9)/8);
+    part.rotation.order='YXZ';
+    if(rain)part.rotation.z=.46;
+    else part.rotation.set(ice?.31:.13,angle,ice?.13:0);
+    return {part,x:Math.sin(angle)*reach,z:Math.cos(angle)*reach,weight:((i*3)%7)/7,delay:(i%3)*.065};
   });
 
-  return progress => {
-    const expansion = easeOut(progress * 1.65);
-    const fade = fadeAfter(progress, .18);
-    outline.scale.setScalar(radius * (slam ? 1 : .56 + .61 * expansion));
-    stamp.scale.setScalar(radius * (slam ? .85 : .56 + .46 * expansion));
-    mats.team.opacity = .95 * fade;
-    mats.shadow.opacity = .3 * fade;
-    mats.color.opacity = .94 * fade;
-    mats.highlight.opacity = fadeAfter(progress, 0);
-    if (arrow) {
-      point.position.y = .23 + .36 * fade;
-      point.scale.set(.36 * fade, .95 * fade, 1);
-    } else {
-      point.position.y = slam ? .19 : .65;
-      point.scale.set(radius * (slam ? .39 : .3), (.72 + .32 * expansion) * fade * (slam ? .38 : 1), radius * (slam ? .39 : .27));
+  return t=>{
+    const expand=easeOut(t*2.25), fade=fadeAfter(t,.22);
+    mats.team.opacity=.82*fade;
+    mats.shadow.opacity=.64*fade;
+    mats.color.opacity=.88*fade;
+    mats.highlight.opacity=fade;
+    mats.facets.opacity=.95*fade;
+    swirl.rotation.z=(rain?1:-1)*expand*1.35;
+    swirl.scale.setScalar(radius*(.68+.19*expand));
+    shock.scale.setScalar(radius*(.6+(ultimate?.39:.31)*expand));
+    flare.scale.setScalar(radius*(1.05-.6*expand));
+    motes.scale.set(radius*(.6+.4*expand),1+expand*2.5,radius*(.6+(ultimate?.39:.31)*expand));
+    motes.position.y=.25+t*.6;
+    if(pattern){
+      pattern.scale.setScalar(radius*(.42+.58*expand));
+      pattern.rotation.z=rain?expand*1.4:ice?0:expand*.24;
     }
-    for (const { fragment, angle, length } of chips) {
-      const distance = radius * (.22 + expansion * length);
-      const lift = Math.sin(progress * Math.PI);
-      fragment.position.set(Math.cos(angle) * distance, .14 + lift * (slam ? .6 : 1.05), Math.sin(angle) * distance);
-      fragment.scale.set(.12 * fade, length * .8 * fade, .11 * fade);
-      fragment.rotation.x = progress * 1.5;
+    if(core){
+      const width=ice?.84:rain?1.05:1.75;
+      core.scale.set(width*fade,(ice?2.1:3.6)*fade,width*fade);
+      core.rotation.y=t*2;
+      if(rain)core.rotation.z=.46;
     }
-  };
-}
-
-function telegraph(root: THREE.Group, geo: Geometries, mats: Materials, radius: number): Animate {
-  // The fixed edge is the actual hit area; only the inner countdown moves.
-  const edge = ground(root, geo.thinRing, mats.team, radius, .062);
-  edge.name = 'area-edge';
-  ground(root, geo.disc, mats.shadow, radius, .01);
-  const countdown = ground(root, geo.hexRing, mats.color, radius * .92, .05, Math.PI / 6);
-  countdown.name = 'warning-countdown';
-  ground(root, geo.frostMark, mats.highlight, radius * .22, .038);
-  return progress => {
-    mats.team.opacity = .54;
-    mats.shadow.opacity = .13;
-    mats.color.opacity = .38 + progress * .15;
-    mats.highlight.opacity = .35;
-    countdown.scale.setScalar(radius * (.92 - .6 * progress));
-  };
-}
-
-function area(root: THREE.Group, geo: Geometries, mats: Materials, hero: Hero, radius: number, ultimate: boolean): Animate {
-  const frostBurst = hero === 'frost' && !ultimate;
-  const edge = ground(root, geo.broadRing, mats.team, radius, .062);
-  edge.name = 'area-edge';
-  ground(root, geo.disc, mats.shadow, radius, .01);
-  const accentGeometry = hero === 'ranger' ? geo.wind : geo.hexRing;
-  const accent = ground(root, accentGeometry, mats.color, radius * .82, .05, Math.PI / 6);
-  const runeGeometry = hero === 'frost' ? geo.frostMark : hero === 'guardian' ? geo.shield : geo.rangerMark;
-  const rune = ground(root, runeGeometry, mats.color, radius * .37, .038);
-  const shock = ground(root, geo.broadRing, mats.highlight, radius * .45, .03);
-  shock.name = 'area-shock';
-  let centerpiece: THREE.Mesh | undefined;
-  if (ultimate) {
-    centerpiece = hero === 'ranger'
-      ? ground(root, geo.rangerNova, mats.highlight, 1.5, 1.9)
-      : mesh(root, hero === 'guardian' ? geo.pillar : geo.crystal, mats.highlight);
-  }
-  const count = ultimate ? 10 : frostBurst ? 6 : 7;
-  const pieces = Array.from({ length: count }, (_, index) => {
-    const angle = index * TAU / count + .3;
-    const geometry = hero === 'frost' ? geo.crystal : hero === 'guardian' ? geo.pillar : geo.arrow;
-    const piece = mesh(root, geometry, mats.highlight);
-    piece.name = `${hero}-impact-piece`;
-    const mark = ground(root, hero === 'ranger' ? geo.arrow : runeGeometry, mats.color, frostBurst ? .68 : ultimate ? .63 : .55, .04, angle + Math.PI);
-    const distance = radius * (ultimate ? .76 : .69) * (index % 3 === 0 ? .68 : 1);
-    mark.position.x = Math.sin(angle) * distance;
-    mark.position.z = -Math.cos(angle) * distance;
-    return { piece, mark, angle, distance, delay: frostBurst ? 0 : index % 3 * .06 };
-  });
-
-  return progress => {
-    const fade = fadeAfter(progress, ultimate ? .45 : .28);
-    const expansion = easeOut(progress * (ultimate ? 1.75 : 2.35));
-    mats.team.opacity = .98 * fade;
-    mats.color.opacity = .94 * fade;
-    mats.shadow.opacity = (frostBurst ? .52 : .34) * fade;
-    mats.highlight.opacity = fadeAfter(progress, frostBurst ? .3 : .24);
-    accent.rotation.z = Math.PI / 6 + (hero === 'ranger' ? progress * 1.65 : progress * .23);
-    // Start at arena-readable size on the first frame, then push out to the edge.
-    shock.scale.setScalar(radius * (.6 + .36 * easeOut(progress * (frostBurst ? 4 : 2.4))));
-    rune.scale.setScalar(radius * ((frostBurst ? .76 : ultimate ? .57 : .48) + expansion * .06));
-    if (centerpiece) {
-      const crest = fadeAfter(progress, .05);
-      if (hero === 'ranger') {
-        centerpiece.position.y = 1.9 - expansion * 1.65;
-        centerpiece.rotation.z = expansion * .45;
-        const span = (radius * (.28 + expansion * .22)) * crest;
-        centerpiece.scale.set(span, span, 1);
-      } else if (hero === 'frost') {
-        centerpiece.position.y = 1.65 + expansion * .42;
-        centerpiece.rotation.set(.23, progress * 1.8, .23);
-        centerpiece.scale.set(.8 * crest, 1.6 * crest, .8 * crest);
+    for(const {part,x,z,weight,delay} of pieces){
+      const local=unitProgress((t-delay)/(1-delay));
+      const height=fadeAfter(local,.26);
+      const strength=ultimate?1.24:1;
+      if(ice) {
+        const reach=ultimate?.44+.56*expand:1;
+        const rise=1+.28*Math.sin(Math.PI*unitProgress(local*3));
+        part.position.set(x*reach,.04,z*reach);
+        part.scale.set(.42*height,(1.2+.4*weight)*rise*height*strength,.37*height);
+      } else if(rain) {
+        // Follow the same diagonal into each contact. The light contracts to its tip.
+        const drop=(.25+weight*2.9)*(1-easeOut(local*2.6));
+        part.position.set(x-drop*.495,.08+drop,z);
+        part.scale.set(.48*height,(1.12+weight)*strength*height,.48*height);
       } else {
-        centerpiece.position.y = .35 + easeOut(progress * 2.7) * .65;
-        centerpiece.scale.set(.8 * crest, 1.8 * crest, .8 * crest);
-      }
-    }
-    for (const { piece, mark, angle, distance, delay } of pieces) {
-      const local = unitProgress((progress - delay) / (1 - delay));
-      const size = fadeAfter(local, .37);
-      if (hero === 'frost') {
-        const reach = ultimate ? distance * (.27 + .73 * easeOut(local * 1.7)) : distance;
-        if (frostBurst) {
-          const crest = (1 + .25 * Math.sin(Math.PI * unitProgress(local * 3))) * size;
-          piece.position.set(Math.sin(angle) * reach, .18 + .96 * crest, -Math.cos(angle) * reach);
-          piece.rotation.set(Math.sin(angle) * .2, angle, Math.cos(angle) * .2);
-          piece.scale.set(.42 * size, 1.2 * crest, .34 * size);
-        } else {
-          piece.position.set(Math.sin(angle) * reach, .4 + 1.65 * Math.pow(1 - local, 2), -Math.cos(angle) * reach);
-          piece.rotation.set(.14, angle, .25 + .58 * local);
-          piece.scale.set(.3 * size, 1.1 * size, .32 * size);
-        }
-      } else if (hero === 'ranger') {
-        piece.position.set(mark.position.x - .92 * (1 - local), .45 + 2.5 * Math.pow(1 - local, 3), mark.position.z + .45 * (1 - local));
-        piece.rotation.set(-.18, -.68, Math.PI + .5);
-        piece.scale.set(.52 * size, .88 * size, .45);
-      } else {
-        const lift = (.72 + .28 * easeOut(local * 4)) * fadeAfter(local, .35);
-        piece.position.set(mark.position.x, .14 + .34 * lift, mark.position.z);
-        piece.rotation.y = angle;
-        piece.scale.set(.42 * size, (.35 + (ultimate ? 1.6 : 1.05) * lift) * size, .42 * size);
+        const rise=.88+easeOut(local*4)*.66+weight*.84;
+        part.position.set(x,.03,z);
+        part.scale.set(.98*height,rise*height*strength,.98*height);
       }
     }
   };
 }
 
-function utility(root: THREE.Group, geo: Geometries, mats: Materials, effect: Effect, hero: Hero, radius: number): Animate {
-  const motes = Array.from({ length: 5 }, (_, index) => mesh(root, index % 2 ? geo.crystal : geo.pillar, mats.highlight));
-  const rim = ground(root, hero === 'guardian' ? geo.thinRing : geo.wind, mats.team, radius, .05);
-  const accent = ground(root, hero === 'guardian' ? geo.hexRing : geo.wind, mats.color, radius * .65, .04, Math.PI);
-  ground(root, hero === 'guardian' ? geo.shield : hero === 'ranger' ? geo.rangerMark : geo.frostMark, mats.color, radius * .38, .026);
-  const dx = (effect.origin?.x ?? effect.x) - effect.x;
-  const dz = (effect.origin?.z ?? effect.z) - effect.z;
-  const travel = Math.hypot(dx, dz);
-  const wake: THREE.Mesh[] = [];
-  if (hero !== 'guardian' && travel > .35) {
-    const angle = Math.atan2(dx, dz);
-    for (let index = 0; index < (hero === 'frost' ? 5 : 3); index++) {
-      const segment = mesh(root, hero === 'frost' ? geo.crystal : geo.box, mats.color);
-      segment.rotation.y = angle;
-      wake.push(segment);
+function utility(root:THREE.Group, geo:Geometries, mats:Materials, effect:Effect, hero:Hero, radius:number):Animate {
+  const heal=hero==='guardian';
+  const rim=ground(root,heal?geo.edge:geo.wave,mats.team,radius,.04);
+  const spiral=ground(root,geo.currents,mats.color,radius,.06);
+  const dust=mesh(root,heal?geo.healing:geo.dust,mats.highlight);
+  const dx=(effect.origin?.x??effect.x)-effect.x, dz=(effect.origin?.z??effect.z)-effect.z;
+  const travel=Math.hypot(dx,dz);
+  const echoes:THREE.Mesh[]=[];
+  const wake=!heal&&travel>.35?mesh(root,geo.wake,mats.color):null;
+  if(wake){
+    wake.rotation.y=Math.atan2(dx,dz);
+    if(hero==='frost')for(let i=1;i<=3;i++) {
+      const echo=mesh(root,geo.prism,mats.facets);
+      echo.position.set(dx*i/4,0,dz*i/4);
+      echo.rotation.set(-.52,wake.rotation.y,.24,'YXZ');
+      echoes.push(echo);
     }
+    ground(root,geo.bloom,mats.highlight,1.44,.09).position.set(dx,.09,dz);
   }
-
-  return progress => {
-    const fade = fadeAfter(progress, .25);
-    const expansion = easeOut(progress * 1.68);
-    mats.team.opacity = .92 * fade;
-    mats.color.opacity = .79 * fade;
-    mats.highlight.opacity = .89 * fade;
-    if (hero !== 'guardian') rim.scale.setScalar(radius * (.68 + .32 * expansion));
-    accent.rotation.z = Math.PI + (hero === 'guardian' ? 0 : expansion * 1.6);
-    for (let index = 0; index < motes.length; index++) {
-      const angle = index * TAU / motes.length - progress * 1.25;
-      const distance = radius * (.38 + expansion * .18);
-      const mote = motes[index];
-      mote.position.set(Math.cos(angle) * distance, .33 + 1.1 * expansion + index % 2 * .28, Math.sin(angle) * distance);
-      mote.scale.set(.11 * fade, (.15 + .36 * fade) * fade, .11 * fade);
-      mote.rotation.set(.12, angle, progress * .7);
-    }
-    for (let index = 0; index < wake.length; index++) {
-      const segment = wake[index];
-      const offset = hero === 'frost' ? (index + 1) / (wake.length + 1) : .55 + (index - 1) * .08;
-      const spread = hero === 'frost' ? .07 : .24;
-      segment.position.set(dx * offset + dz / travel * (index - 1) * spread, .19 + (1 - offset) * .48, dz * offset - dx / travel * (index - 1) * spread);
-      segment.scale.set(.16 * fade, .13 * fade, Math.min(travel * .25, 1.9 - index * .18) * fade);
-    }
+  if(heal){
+    mats.color.color.setHex(0x5dffaf);
+    ground(root,geo.wash,mats.color,radius,.02);
+  }
+  return t=>{
+    const expand=easeOut(t),fade=fadeAfter(t,.13);
+    mats.team.opacity=.66*fade;
+    mats.color.opacity=(heal?.54:.86)*fade;
+    mats.highlight.opacity=fade;
+    if(!heal)rim.scale.setScalar(radius*(.4+.6*expand));
+    spiral.rotation.z=expand*1.5;
+    spiral.scale.setScalar(radius*(.6+.26*expand));
+    dust.position.y=.28+expand*1.36;
+    dust.scale.set(radius*.86,1.7,radius*.86);
+    if(wake)wake.scale.set(1-.68*expand,.92,travel);
+    mats.facets.opacity=.86*fade;
+    echoes.forEach((echo,i)=>{
+      const size=(1-i*.2)*fade;
+      echo.scale.set(.19*size,.6*size,.16*size);
+    });
   };
 }
 
 export class CombatFx {
-  private readonly geometries = createGeometries();
+  private readonly geometries = spellShapes();
   private readonly views = new Map<Effect, EffectView>();
   private readonly active = new Set<Effect>();
 
@@ -329,20 +283,33 @@ export class CombatFx {
       if (!this.active.has(effect)) this.remove(effect, view);
     }
     for (const effect of this.active) {
-      const view = this.views.get(effect);
-      if (!view) {
-        this.create(effect);
-        continue;
+      const previous = this.views.get(effect);
+      const view = previous ?? this.create(effect);
+      if (previous) {
+        // Interpolate between fixed simulation ticks with at most one tick of prediction.
+        const age = Math.max(0, view.duration - effect.life);
+        view.age = Math.min(age + .05, Math.max(age, view.age + Math.max(0, dt)));
       }
-      // Interpolate between fixed simulation ticks, with at most one tick of prediction.
-      const age = Math.max(0, view.duration - effect.life);
-      view.age = Math.min(age + .05, Math.max(age, view.age + Math.max(0, dt)));
       view.animate(unitProgress(view.age / view.duration));
+      // Stacked additive flashes quickly wash out the ground. Preserve the player's
+      // cast and every team edge, dim only overlapping, secondary area interiors.
+      if (effect.radius < 3 || effect.sourceId === playerId || effect.kind === 'telegraph') continue;
+      let overlaps = 0;
+      for (const other of this.active) {
+        if(other === effect || other.radius < 3 || other.kind === 'telegraph') continue;
+        const separation = (other.x-effect.x)**2 + (other.z-effect.z)**2;
+        if(separation < ((other.radius+effect.radius)*.58)**2) overlaps++;
+      }
+      const intensity = 1/(1+.55*overlaps);
+      view.materials.color.opacity *= intensity;
+      view.materials.highlight.opacity *= intensity;
+      view.materials.facets.opacity *= Math.sqrt(intensity);
     }
   }
 
-  private create(effect: Effect): void {
+  private create(effect: Effect): EffectView {
     const root = new THREE.Group();
+    if(effect.kind==='telegraph')root.renderOrder=12;
     root.position.set(effect.x, .16, effect.z);
     const hero = effect.hero ?? (effect.kind === 'heal' ? 'guardian' : 'frost');
     const mats = createMaterials(hero, effect.team);
@@ -357,11 +324,12 @@ export class CombatFx {
       case 'e': animate = utility(root, this.geometries, mats, effect, hero, radius); break;
       case 'w':
       case 'r': animate = area(root, this.geometries, mats, hero, radius, ability === 'r'); break;
-      default: animate = attack(root, this.geometries, mats); break;
+      default: animate = attack(root, this.geometries, mats, effect); break;
     }
-    animate(0);
     this.scene.add(root);
-    this.views.set(effect, { root, materials: mats, duration: effect.life, age: 0, animate });
+    const view={ root, materials: mats, duration: effect.life, age: 0, animate };
+    this.views.set(effect,view);
+    return view;
   }
 
   private remove(effect: Effect, view: EffectView): void {

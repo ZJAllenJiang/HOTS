@@ -6,7 +6,7 @@ export interface CastAim {key:Key;x:number;z:number}
 export interface Unit { slowUntilTick?:number;slowMultiplier?:number;positionEpoch?:number;visualAction?:VisualAction;id:number;team:0|1;kind:'hero'|'minion'|'tower'|'core'|'dummy';hero:Hero;x:number;z:number;hp:number;maxHp:number;mana:number;maxMana:number;alive:boolean;respawn:number;cooldowns:Record<Key,number>;target:number|null;dest:{x:number;z:number}|null;attackCooldown:number;aiCastCooldown:number;kills:number;deaths:number;}
 export interface Effect {
   x:number;z:number;radius:number;life:number;team:number;kind:string;
-  hero?:Hero;ability?:Key;sourceId?:number;origin?:{x:number;z:number};projectileId?:number;readonly readyTick?:number;
+  minionAttack?:boolean;hero?:Hero;ability?:Key;sourceId?:number;origin?:{x:number;z:number};projectileId?:number;readonly readyTick?:number;
 }
 export interface DamageEvent {
   id:number;targetId:number; time:number; x:number; y:number; z:number; amount:number;

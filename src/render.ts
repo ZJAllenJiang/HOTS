@@ -160,11 +160,13 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       visuals.delete(id);
     }
   }).catch(error => console.warn('Arena tower asset unavailable. Using the built-in tower.', error));
-  const hpBg = new THREE.MeshBasicMaterial({ color: 0x101b24, depthTest: false });
-  const hpAlly = new THREE.MeshBasicMaterial({ color: 0x6ceac3, depthTest: false });
-  const hpEnemy = new THREE.MeshBasicMaterial({ color: 0xff748a, depthTest: false });
-  const manaMaterial = new THREE.MeshBasicMaterial({ color: 0x5b9fff, depthTest: false });
-  const hitMaterial = new THREE.MeshBasicMaterial({color:0xfff4db,depthTest:false,depthWrite:false,toneMapped:false});
+  // Render in the transparent queue after spell light, including the bar backing.
+  const barOverlay = { transparent:true, depthTest:false, depthWrite:false, toneMapped:false };
+  const hpBg = new THREE.MeshBasicMaterial({ color: 0x101b24, ...barOverlay });
+  const hpAlly = new THREE.MeshBasicMaterial({ color: 0x6ceac3, ...barOverlay });
+  const hpEnemy = new THREE.MeshBasicMaterial({ color: 0xff748a, ...barOverlay });
+  const manaMaterial = new THREE.MeshBasicMaterial({ color: 0x5b9fff, ...barOverlay });
+  const hitMaterial = new THREE.MeshBasicMaterial({color:0xfff4db,...barOverlay});
   const slowGeometry = geo(new THREE.RingGeometry(.88,1.04,6));
   const slowMaterial = new THREE.MeshBasicMaterial({color:0xb8f1ff,transparent:true,opacity:.84,depthWrite:false,toneMapped:false});
   const showcase = new HeroShowcase();

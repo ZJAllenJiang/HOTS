@@ -73,9 +73,14 @@ describe('Prism Rain committed area cast',()=>{
     if(kind==='hero'){
       state.playerId=target.id;
       command(state,{type:'move',x:20,z:0});
+    }else{
+      // Training has no marching lane. Keep the caster inside the soldier's
+      // 8-unit acquisition radius but out of melee reach for all 31 ticks.
+      player.x=-6;
     }
     const start=target.x;
     step(state,1.5);
+    if(kind==='minion')expect(target.target).toBe(player.id);
     const speed=kind==='hero'?6:1.8;
     expect(Math.abs(target.x-start)).toBeCloseTo(speed*.6*1.5);
     const last=target.x;

@@ -35,7 +35,8 @@ export const TALENTS = [
 ] as const;
 
 export const PACING = Object.freeze({ firstWave: 12, waveInterval: 30, minionSpeed: 1.8,
-  minionHealth: 620, minionDamage: 18, minionAttackInterval: 1.65,
+  minionHealth: 620, minionDamage: 14, minionHeroDamage: 8, minionAttackInterval: 1.65,
+  minionRange: 2.4, minionAggro: 8,
   towerHealth: 12000, coreHealth: 18000, aiCastInterval: 1.6 });
 const FIXED_DT=.05;
 export const FROST_AREA_RULES=Object.freeze({telegraphTicks:7,telegraphSeconds:.35,damage:180,slowTicks:30,slowSeconds:1.5,slowMultiplier:.6});
@@ -75,7 +76,10 @@ function damage(s:State,source:Unit,target:Unit,amount:number,ability?:Key){
   if(!legalTarget(s,source,target))return;
   const talent=source.id===s.playerId&&s.talent===0?1.2:1;
   const previousHp=target.hp;
-  target.hp=Math.max(0,previousHp-amount*talent*(1+.04*(s.teams[source.team].level-1)));
+  // A wave should always deal chip damage to heroes, even at team level 20.
+  const scaled=source.kind==='minion'&&target.kind==='hero'?PACING.minionHeroDamage:
+    amount*talent*(1+.04*(s.teams[source.team].level-1));
+  target.hp=Math.max(0,previousHp-scaled);
   if(previousHp>target.hp&&(target.id===s.playerId||source.id===s.playerId)){
     const y=target.kind==='core'?5.1:target.kind==='tower'?4.4:target.kind==='minion'?2:3.2;
     s.damageEvents.push({id:s.nextDamageId++,targetId:target.id,time:s.time,x:target.x,y,z:target.z,
@@ -162,7 +166,7 @@ export function command(s:State,c:Command):void {
   }else cast(s,p,c.key,c.x,c.z);
 }
 
-function range(u:Unit){return u.kind==='tower'?12:u.kind==='core'?10:u.kind==='minion'?2.4:stats[u.hero].range;}
+function range(u:Unit){return u.kind==='tower'?12:u.kind==='core'?10:u.kind==='minion'?PACING.minionRange:stats[u.hero].range;}
 function legalTarget(s:State,u:Unit,t:Unit){return t.alive&&t.id!==u.id&&t.team!==u.team&&!(t.kind==='core'&&s.units.some(v=>v.kind==='tower'&&v.alive&&v.team===t.team));}
 
 function advanceProjectiles(s:State){
@@ -227,6 +231,22 @@ function nearest(s:State,u:Unit,maxRange:number):Unit|undefined {
   for(const t of s.units){if(!legalTarget(s,u,t))continue;const d=distance(u,t);if(d>maxRange)continue;const score=d+(t.kind==='core'?3:0);if(score<bestScore){best=t;bestScore=score;}}
   return best;
 }
+function minionTarget(s:State,u:Unit):Unit|undefined {
+  // Fight enemies in reach before chasing, preferring other soldiers within each band.
+  let best:Unit|undefined,bestRank=Infinity,bestDistance=Infinity;
+  for(const t of s.units){
+    if(!legalTarget(s,u,t))continue;
+    const d=distance(u,t);
+    if(d>PACING.minionAggro)continue;
+    const rank=(d>PACING.minionRange?2:0)+(t.kind==='minion'?0:1);
+    // Retain a valid lock among equal priorities to prevent rapid target switching.
+    const score=t.id===u.target?-1:d;
+    if(rank<bestRank||(rank===bestRank&&score<bestDistance)){
+      best=t;bestRank=rank;bestDistance=score;
+    }
+  }
+  return best;
+}
 function moveToward(u:Unit,x:number,z:number,dt:number,speed:number,stop=0){
   const d=Math.hypot(x-u.x,z-u.z);if(d<=stop)return;
   const n=Math.min(speed*(u.slowMultiplier??1)*dt,d-stop);u.x=clamp(u.x+(x-u.x)/d*n,-35,35);u.z=clamp(u.z+(z-u.z)/d*n,-9,9);
@@ -257,9 +277,13 @@ function tick(s:State){
     const player=u.id===s.playerId;
     const mobile=u.kind==='hero'||u.kind==='minion';
     if(!player&&mobile&&s.mode==='battle'&&s.time<PACING.firstWave)continue;
-    let t=u.target===null?undefined:s.units.find(v=>v.id===u.target&&legalTarget(s,u,v));
     if(player&&u.dest){moveToward(u,u.dest.x,u.dest.z,FIXED_DT,stats[u.hero].speed);if(distance(u,u.dest)<.05){u.x=u.dest.x;u.z=u.dest.z;u.dest=null;}continue;}
-    if(!t||(!player&&distance(u,t)>22))t=nearest(s,u,player?range(u):mobile?28:range(u));
+    let t:Unit|undefined;
+    if(u.kind==='minion')t=minionTarget(s,u);
+    else {
+      if(u.target!==null)t=s.units.find(v=>v.id===u.target&&legalTarget(s,u,v));
+      if(!t||(!player&&distance(u,t)>22))t=nearest(s,u,player?range(u):mobile?28:range(u));
+    }
     u.target=t?.id??null;
     if(t){
       const d=distance(u,t),r=range(u);
@@ -279,7 +303,9 @@ function tick(s:State){
           u.visualAction={sequence:(u.visualAction?.sequence??0)+1,kind:'attack',time:s.time,x:t.x,z:t.z};
         damage(s,u,t,u.kind==='tower'?70:u.kind==='core'?60:u.kind==='minion'?PACING.minionDamage:stats[u.hero].damage);
         u.attackCooldown=u.kind==='hero'?(s.talent===1&&player ? .7 : 1):u.kind==='minion'?PACING.minionAttackInterval:1;
-        s.effects.push({x:t.x,z:t.z,radius:.5,life:.15,team:u.team,kind:'attack'});
+        s.effects.push({x:t.x,z:t.z,radius:.5,life:.15,team:u.team,kind:'attack',
+          sourceId:u.id,origin:{x:u.x,z:u.z},
+          ...(u.kind==='hero'?{hero:u.hero}:u.kind==='minion'?{minionAttack:true}:{})});
       }
     }else if(mobile&&!player&&s.mode==='battle')moveToward(u,u.team===0?30:-30,0,FIXED_DT,u.kind==='minion'?PACING.minionSpeed:stats[u.hero].speed);
     if(s.winner!==null)break;
