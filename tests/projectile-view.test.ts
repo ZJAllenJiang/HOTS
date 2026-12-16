@@ -125,6 +125,7 @@ it('shares a soft wake within each hero palette and releases its map only on dis
     const wake = root.getObjectByName('comet-wake') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
     expect(wake.material.depthWrite).toBe(false);
     const {data, width, height} = wake.material.map!.image as THREE.DataTexture['image'];
+    if (!data) throw new Error('Missing projectile wake pixels');
     const alpha = (row: number) => data[(width * row + width/2)*4 + 3];
     expect(alpha(0)).toBeGreaterThan(alpha(height/2));
     expect(alpha(height/2)).toBeGreaterThan(alpha(height-1));
