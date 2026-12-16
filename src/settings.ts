@@ -1,3 +1,4 @@
+export const BUILD_LABEL='GRAYHARBOR 04';
 export type Quality = 'low' | 'balanced' | 'high';
 export type ControlMode = 'mouse' | 'trackpad';
 export interface Settings {quality:Quality;controls:ControlMode}

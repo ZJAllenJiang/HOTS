@@ -64,7 +64,7 @@ export class HeroModels {
     root.add(grounded);grounded.add(scene);grounded.position.y=-box.min.y;root.scale.setScalar(scale);
     // Preserve the authored X/Z pivot: a staff or cape must not shift the actor's center.
     scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=true;o.receiveShadow=true;}});
-    const animation=new ModelAnimation(scene,t.clips);
+    const animation=new ModelAnimation(scene,t.clips,t.bundledRanger);
     const projectileAnchor=scene.getObjectByName('projectile_origin');
     const rollPivot=new THREE.Group();
     if(t.bundledRanger){

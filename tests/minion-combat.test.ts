@@ -59,7 +59,7 @@ describe('autonomous lane soldiers',()=>{
     step(state,.1);
     expect(player.hp).toBe(player.maxHp-8);
     const x=soldier.x;
-    // Clear the player's own auto-attack, otherwise they walk back into range.
+    // Isolate the soldier's leash from player actions.
     command(state,{type:'stop'});
     player.x=x+PACING.minionAggro+.01;
     step(state,.05);

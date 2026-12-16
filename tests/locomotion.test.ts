@@ -33,3 +33,28 @@ it('smoothing converges equally across frame rates',()=>{
  const positions=[30,60,144].map(fps=>{let x=0;for(let i=0;i<fps;i++)x+=(1-x)*smoothing(4,1/fps);return x;});
  expect(positions[0]).toBeCloseTo(positions[1],10);expect(positions[0]).toBeCloseTo(positions[2],10);
 });
+it.each([30,60,144])('renders constant speed between 20 Hz samples at %i FPS',fps=>{
+ const motion=new Locomotion(0,0);
+ for(let i=0;i<=fps;i++){
+  const tick=Math.floor(i/fps*20+1e-8),time=tick*.05,alpha=(i/fps-time)*20;
+  motion.sample(time*6,0,time);
+  expect(motion.visualPosition(alpha,{x:8,z:0},6).x).toBeCloseTo(i/fps*6,8);
+  expect(motion.visualPosition(alpha).x).toBeCloseTo(Math.max(0,i/fps-.05)*6,8);
+ }
+});
+it('bounds projection at arrival, respects a turn and resets on teleport',()=>{
+ const motion=new Locomotion(0,0);
+ motion.sample(.3,0,.05);
+ expect(motion.visualPosition(.9,{x:.3,z:.02},6)).toEqual({x:.3,z:.02});
+ expect(motion.visualPosition(.5,{x:.3,z:-5},6).z).toBeCloseTo(-.15);
+ motion.reset(9,4);
+ expect(motion.visualPosition(0)).toEqual({x:9,z:4});
+ expect(motion.visualPosition(.8,{x:9,z:4},6)).toEqual({x:9,z:4});
+});
+it('limits remote interpolation to one tick after a dropped frame',()=>{
+ const motion=new Locomotion(0,0);
+ motion.sample(0,0,0);motion.sample(.9,0,.15);
+ expect(motion.visualPosition(0).x).toBeCloseTo(.6);
+ motion.sample(.9,0,.2);
+ expect(motion.visualPosition(0).x).toBeCloseTo(.9);
+});
