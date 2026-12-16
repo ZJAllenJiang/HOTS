@@ -110,7 +110,7 @@ document.addEventListener('keydown',e=>{
 },{signal});
 window.addEventListener('blur',()=>{state.paused=true;armed=null;},{signal});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){state.paused=true;armed=null;}},{signal});
-let last=performance.now(),acc=0,frame=0;
+let last=performance.now(),acc=0,frame=0,lastStillDraw=-Infinity;
 function loop(now:number){
  const elapsed=(now-last)/1000;last=now;
  desktop.recordFrame(active()?elapsed:0);
@@ -125,9 +125,13 @@ function loop(now:number){
  if(graphicsReady&&renderer){
    const lobby=root.classList.contains('is-lobby');
    if(lobby){
+     lastStillDraw=-Infinity;
      const live=renderer.showHero(ui.selectedHero,ui.showcase,document.hidden?0:dt,ui.studioView);
      ui.showcase.parentElement?.classList.toggle('has-live-hero',live);
-   }else{
+   }else if(active()||now-lastStillDraw>=250){
+     // A paused match has frozen poses. Keep occasional redraws for resizing
+     // and late asset loads without running the full scene at display rate.
+     lastStillDraw=active()?-Infinity:now;
      const target=armed&&pointer&&pointerOnField&&active()?{key:armed,...renderer.pick(pointer.x,pointer.y)}:undefined;
      renderer.update(state,state.paused||state.winner!==null?0:dt,target,acc/FIXED_DT);
    }

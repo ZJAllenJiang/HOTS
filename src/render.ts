@@ -9,7 +9,7 @@ import {batchStaticArena} from './static-arena';
 import {ProjectileView} from './projectile-view';
 import {Locomotion,gaitRate,smoothing} from './locomotion';
 import * as THREE from 'three';
-import {QUALITY,type Quality} from './settings';
+import {QUALITY,graphicsPreset,type Quality} from './settings';
 import {HeroModels,type ModelInstance} from './model-assets';
 import type {CastAim, Projectile, Renderer, State, Unit, Hero} from './contracts';
 import {PROJECTILE_RULES} from './projectiles';
@@ -442,8 +442,8 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
     update,
     showHero,
     importModel(hero,data){return models.import(hero,data);},
-    setQuality(value){
-      const preset=QUALITY[value];renderer.setPixelRatio(Math.min(window.devicePixelRatio,preset.pixelRatio));
+    setQuality(value,level=0){
+      const preset=graphicsPreset(value,level);renderer.setPixelRatio(Math.min(window.devicePixelRatio,preset.pixelRatio));
       renderer.shadowMap.enabled=preset.shadows;sun.shadow.mapSize.set(preset.shadowSize,preset.shadowSize);
       sun.shadow.map?.dispose();sun.shadow.map=null;renderer.shadowMap.needsUpdate=true;resize();
     },
