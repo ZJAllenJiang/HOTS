@@ -94,6 +94,33 @@ function attack(root:THREE.Group, geo:Geometries, mats:Materials, effect:Effect)
   };
 }
 
+// Additive lights can share one draw per cast. Keep translucent ice facets
+// separate so Three can still sort them against the other alpha surfaces.
+function impactPieces(root: THREE.Group, geo: Geometries, mats: Materials, hero: Hero, count: number) {
+  if (hero === 'frost') {
+    const parts = Array.from({length: count}, () => mesh(root, geo.prism, mats.facets));
+    return {parts, commit() {}};
+  }
+  const batch = new THREE.InstancedMesh(hero === 'ranger' ? geo.streak : geo.light, mats.highlight, count);
+  batch.name = hero + '-impact-pieces';
+  batch.renderOrder = 6;
+  batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  root.add(batch);
+  const parts = Array.from({length: count}, () => new THREE.Object3D());
+  return {
+    parts,
+    commit() {
+      for (let i = 0; i < count; i++) {
+        parts[i].updateMatrix();
+        batch.setMatrixAt(i, parts[i].matrix);
+      }
+      batch.instanceMatrix.needsUpdate = true;
+      // The footprint changes as the shafts spread out and shrink.
+      batch.boundingSphere = null;
+    },
+  };
+}
+
 function impact(root:THREE.Group, geo:Geometries, mats:Materials, effect:Effect, hero:Hero, radius:number):Animate {
   const slam=hero==='guardian';
   const ice=hero==='frost';
@@ -101,9 +128,9 @@ function impact(root:THREE.Group, geo:Geometries, mats:Materials, effect:Effect,
   const crest=ground(root,geo.wave,slam?mats.team:mats.color,radius,.05);
   const flash=ground(root,geo.bloom,mats.highlight,1,slam?.24:1.02);
   const dust=mesh(root,geo.dust,mats.highlight);
-  const shards=Array.from({length:slam?8:6},(_,i)=>{
+  const group=impactPieces(root,geo,mats,hero,slam?8:6);
+  const shards=group.parts.map((part,i)=>{
     const a=slam?i*TAU/8:direction+(i-2.5)*.52;
-    const part=mesh(root,ice?geo.prism:slam?geo.light:geo.streak,ice?mats.facets:mats.highlight);
     part.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),
       new THREE.Vector3(Math.cos(a),slam?.22:.35+(i%3)*.48,Math.sin(a)).normalize());
     return {part,x:Math.cos(a),z:Math.sin(a),length:.58+((i*5)%7)*.12};
@@ -123,6 +150,7 @@ function impact(root:THREE.Group, geo:Geometries, mats:Materials, effect:Effect,
       const width=(ice?.2:slam?.78:.31)*fade;
       part.scale.set(width,length*fade*(slam?.56:.71),width);
     }
+    group.commit();
   };
 }
 
@@ -159,9 +187,9 @@ function area(root:THREE.Group, geo:Geometries, mats:Materials, hero:Hero, radiu
   if(pattern)pattern.name='ultimate-'+hero;
   const core=ultimate?mesh(root,ice?geo.prism:rain?geo.streak:geo.light,ice?mats.facets:mats.highlight):null;
   const count=ultimate?10:ice?6:7;
-  const pieces=Array.from({length:count},(_,i)=>{
+  const group=impactPieces(root,geo,mats,hero,count);
+  const pieces=group.parts.map((part,i)=>{
     const angle=i*TAU/count+.27;
-    const part=mesh(root,ice?geo.prism:rain?geo.streak:geo.light,ice?mats.facets:mats.highlight);
     part.name=hero+'-impact-piece';
     const reach=radius*(.44+.34*((i*5)%9)/8);
     part.rotation.order='YXZ';
@@ -213,6 +241,7 @@ function area(root:THREE.Group, geo:Geometries, mats:Materials, hero:Hero, radiu
         part.scale.set(.98*height,rise*height*strength,.98*height);
       }
     }
+    group.commit();
   };
 }
 
@@ -334,6 +363,7 @@ export class CombatFx {
 
   private remove(effect: Effect, view: EffectView): void {
     this.scene.remove(view.root);
+    for (const child of view.root.children) if (child instanceof THREE.InstancedMesh) child.dispose();
     for (const mat of Object.values(view.materials)) mat.dispose();
     this.views.delete(effect);
   }

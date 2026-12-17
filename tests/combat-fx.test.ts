@@ -68,11 +68,17 @@ it('shows guardian W columns and ranger area impacts immediately without extra m
     fx.update([{ x: 0, z: 0, radius: 4.5, life: .65, team: 0, kind: 'burst', hero, ability: 'w' }], 0);
     const root = scene.children[0];
     const shock = root.getObjectByName('area-shock') as FxMesh;
-    const pieces = root.children.filter(child => child.name === `${hero}-impact-piece`) as FxMesh[];
+    const pieces = root.getObjectByName(hero+'-impact-pieces') as THREE.InstancedMesh;
     expect(shock.scale.x).toBeCloseTo(2.7);
-    expect(pieces).toHaveLength(7);
-    expect(pieces.every(piece => piece.scale.x >= .4 && piece.scale.y >= .85)).toBe(true);
-    expect(root.children.length).toBeLessThanOrEqual(14);
+    expect(pieces.count).toBe(7);
+    const matrix = new THREE.Matrix4();
+    for (let i = 0; i < pieces.count; i++) {
+      pieces.getMatrixAt(i, matrix);
+      const scale = new THREE.Vector3().setFromMatrixScale(matrix);
+      expect(scale.x).toBeGreaterThanOrEqual(.4);
+      expect(scale.y).toBeGreaterThanOrEqual(.85);
+    }
+    expect(root.children).toHaveLength(7);
     fx.dispose();
   }
 });
@@ -181,5 +187,38 @@ it('keeps soldier glints shorter and dimmer than hero hits',()=>{
   const light=(x:number)=>scene.children.find(o=>o.position.x===x)!.children[1] as FxMesh;
   expect(light(.1).scale.y).toBeLessThan(light(0).scale.y);
   expect(light(.1).material.opacity).toBeLessThan(light(0).material.opacity);
+  fx.dispose();
+});
+
+
+it('updates one light batch per Q/W/R cast and releases its buffer when the cast expires', () => {
+  const scene = new THREE.Scene(), fx = new CombatFx(scene);
+  for (const hero of ['guardian', 'ranger'] as const) {
+    for (const ability of ['q', 'w', 'r'] as const) {
+      const cast: Effect = {hero, ability, kind:'burst', team:0, radius:4.5, x:0, z:0, life:.65};
+      fx.update([cast], 0);
+      const root = scene.children[0];
+      const batches = root.children.filter(child => child instanceof THREE.InstancedMesh);
+      expect(batches).toHaveLength(1);
+      const [batch] = batches;
+      expect(batch.count).toBe(ability === 'r' ? 10 : ability === 'w' ? 7 : hero === 'guardian' ? 8 : 6);
+      expect(root.children).toHaveLength({q:4, w:7, r:9}[ability]);
+      const release = vi.fn();
+      batch.addEventListener('dispose', release);
+      batch.computeBoundingSphere();
+      const before = batch.instanceMatrix.array.slice();
+      const version = batch.instanceMatrix.version;
+      cast.life = .27;
+      fx.update([cast], .05);
+      expect(batch.boundingSphere).toBeNull();
+      expect(batch.instanceMatrix.version).toBeGreaterThan(version);
+      expect(batch.instanceMatrix.array).not.toEqual(before);
+      expect(batch.instanceMatrix.array.every(Number.isFinite)).toBe(true);
+      expect(release).not.toHaveBeenCalled();
+      fx.update([], .05);
+      fx.clear();
+      expect(release).toHaveBeenCalledTimes(1);
+    }
+  }
   fx.dispose();
 });
