@@ -111,6 +111,11 @@ export function castTarget(s:State,u:Unit,key:Key,x:number,z:number){
   if(castRejection(s,u,key,x,z))return;
   return {x:clamp(x,-35,35),z:clamp(z,-9,9)};
 }
+// Capture direction before the next movement tick can carry the hero past the aim point.
+function actionFacing(dx:number,dz:number) {
+  return Math.hypot(dx,dz) > .001 ? Math.atan2(dx,dz) : undefined;
+}
+
 function cast(s:State,u:Unit,key:Key,x:number,z:number):boolean {
   const target=castTarget(s,u,key,x,z);
   if(!target)return false;
@@ -119,7 +124,8 @@ function cast(s:State,u:Unit,key:Key,x:number,z:number):boolean {
   const hero=u.hero;
   const dx=x-u.x,dz=z-u.z;
   u.mana-=a.cost;u.cooldowns[key]=a.cooldown;
-  u.visualAction={sequence:(u.visualAction?.sequence??0)+1,kind:'cast',time:s.time,x,z,ability:key};
+  u.visualAction={sequence:(u.visualAction?.sequence??0)+1,kind:'cast',time:s.time,x,z,ability:key,
+    facing:key==='e'&&hero!=='guardian'?undefined:actionFacing(dx,dz)};
   if(key==='q'&&hero!=='guardian'){
     const aimDistance=Math.hypot(dx,dz);
     s.projectiles.push({
@@ -311,7 +317,8 @@ function tick(s:State){
       if(t.alive&&distance(u,t)<=r&&u.attackCooldown<=1e-8){
         // Preserve a just-accepted cast when AI also attacks in the same render interval.
         if((u.visualAction?.kind!=='cast'||s.time-u.visualAction.time>.15)&&!s.pendingAreas.some(area=>area.sourceId===u.id))
-          u.visualAction={sequence:(u.visualAction?.sequence??0)+1,kind:'attack',time:s.time,x:t.x,z:t.z};
+          u.visualAction={sequence:(u.visualAction?.sequence??0)+1,kind:'attack',time:s.time,x:t.x,z:t.z,
+            facing:u.kind==='hero'?actionFacing(t.x-u.x,t.z-u.z):undefined};
         damage(s,u,t,u.kind==='tower'?70:u.kind==='core'?60:u.kind==='minion'?PACING.minionDamage:stats[u.hero].damage);
         u.attackCooldown=u.kind==='hero'?(s.talent===1&&player ? .7 : 1):u.kind==='minion'?PACING.minionAttackInterval:1;
         s.effects.push({x:t.x,z:t.z,radius:.5,life:.15,team:u.team,kind:'attack',

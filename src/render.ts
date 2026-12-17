@@ -7,13 +7,12 @@ import {HeroShowcase} from './hero-showcase';
 import {loadArenaTower} from './arena-tower';
 import {batchStaticArena} from './static-arena';
 import {ProjectileView} from './projectile-view';
-import {Locomotion,gaitRate,smoothing} from './locomotion';
+import {Locomotion,gaitRate,releaseFacing,smoothing} from './locomotion';
 import * as THREE from 'three';
 import {QUALITY,graphicsPreset,type Quality} from './settings';
 import {HeroModels,type ModelInstance} from './model-assets';
 import type {CastAim, Projectile, Renderer, State, Unit, Hero} from './contracts';
-import {PROJECTILE_RULES} from './projectiles';
-import {moveSpeed,FROST_AREA_RULES,isProjectileCast} from './sim';
+import {moveSpeed} from './sim';
 
 // Original, procedural arena art. All geometry is local to this prototype.
 export function createRenderer(container: HTMLElement,quality:Quality='balanced'): Renderer {
@@ -147,7 +146,7 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
   geometries.push(...batchStaticArena(scene, arenaMeshes));
   arenaMeshes.length = 0;
 
-  interface Visual { vault?:{x:number;z:number;age:number}; positionEpoch?:number; wasAlive:boolean; speed:number; locomotion:Locomotion; actionSequence?:number; model?:ModelInstance; minion?:ReturnType<ReturnType<typeof createLaneMinionArt>['instantiate']>; root: THREE.Group; body: THREE.Group; bar: THREE.Group; health: THREE.Mesh; hit:THREE.Mesh; slow?:THREE.Mesh; mana?: THREE.Mesh; glow?: THREE.Object3D; facing: number; kind: string; hero: Hero; }
+  interface Visual { vault?:{x:number;z:number;age:number}; positionEpoch?:number; wasAlive:boolean; speed:number; locomotion:Locomotion; actionSequence?:number; actionAge:number; model?:ModelInstance; minion?:ReturnType<ReturnType<typeof createLaneMinionArt>['instantiate']>; root: THREE.Group; body: THREE.Group; bar: THREE.Group; health: THREE.Mesh; hit:THREE.Mesh; slow?:THREE.Mesh; mana?: THREE.Mesh; glow?: THREE.Object3D; facing: number; kind: string; hero: Hero; }
   const visuals = new Map<number, Visual>();
   let tower: Awaited<ReturnType<typeof loadArenaTower>> | undefined;
   let disposed = false;
@@ -253,7 +252,7 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       slow.rotation.x=-Math.PI/2;
       slow.castShadow=slow.receiveShadow=slow.visible=false;
     }
-    return { positionEpoch:u.positionEpoch, wasAlive:u.alive, speed:0, locomotion:new Locomotion(u.x,u.z), model:model??undefined, minion, root, body, ...bars, slow, glow, facing: u.team === 0 ? Math.PI / 2 : -Math.PI / 2, kind: u.kind, hero: u.hero };
+    return { positionEpoch:u.positionEpoch, wasAlive:u.alive, actionAge:Infinity, speed:0, locomotion:new Locomotion(u.x,u.z), model:model??undefined, minion, root, body, ...bars, slow, glow, facing: u.team === 0 ? Math.PI / 2 : -Math.PI / 2, kind: u.kind, hero: u.hero };
   }
   const pursuit=new THREE.Group();scene.add(pursuit);
   const arc=geo(new THREE.RingGeometry(1.09,1.21,16,1,-.47,.94));
@@ -367,16 +366,19 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       const target = candidate?.alive ? candidate : undefined;
       const action=u.visualAction;
       const newAction=action&&action.sequence!==v.actionSequence&&s.time-action.time<.3;
-      let windup=0;
-      if(action?.ability&&isProjectileCast(u.hero,action.ability))windup=PROJECTILE_RULES.windupTicks*.05;
-      if(action?.ability==='w'&&u.hero==='frost')windup=FROST_AREA_RULES.telegraphSeconds;
-      const releasing=!!action&&windup>0&&s.time-action.time<=windup+1e-8;
+      if(newAction) v.actionAge=0;
+      const heading=action && releaseFacing(u.hero,action,s.time-action.time,v.actionAge);
+      const releasing=heading!==undefined;
+      if(releasing) v.facing=heading;
       if(newAction){
-        const dx = action.x - u.x, dz = action.z - u.z;
-        if (Math.hypot(dx, dz) > .001) v.facing = Math.atan2(dx,dz);
+        if(u.kind!=='hero') {
+          const dx = action.x - u.x, dz = action.z - u.z;
+          if (Math.hypot(dx, dz) > .001) v.facing = Math.atan2(dx,dz);
+        }
         if(!(action.ability==='e'&&u.hero==='ranger'&&reducedMotion.matches))v.model?.play(action.kind,action.ability);
         if (action.kind === 'attack') v.minion?.attack();
       }
+      v.actionAge+=frame;
       v.actionSequence=action?.sequence;
       if(!v.vault&&!releasing&&!newAction&&u.dest&&Math.hypot(u.dest.x-u.x,u.dest.z-u.z)>.001)
         v.facing=Math.atan2(u.dest.x-u.x,u.dest.z-u.z);

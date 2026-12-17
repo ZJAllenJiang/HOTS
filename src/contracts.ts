@@ -1,7 +1,7 @@
 export type Hero = 'ranger'|'frost'|'guardian';
 export type Mode = 'training'|'battle';
 export type Key = 'q'|'w'|'e'|'r';
-export interface VisualAction {sequence:number;kind:'attack'|'cast';time:number;x:number;z:number;ability?:Key}
+export interface VisualAction {sequence:number;kind:'attack'|'cast';time:number;x:number;z:number;ability?:Key;facing?:number}
 export interface CastAim {key:Key;x:number;z:number}
 export interface Unit {
   playerOrder?:'attack'|'hold';
