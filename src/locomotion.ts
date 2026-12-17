@@ -1,4 +1,19 @@
-import {FIXED_DT} from './sim';
+import {FIXED_DT,FROST_AREA_RULES,isProjectileCast} from './sim';
+import {PROJECTILE_RULES} from './projectiles';
+import type {Hero,VisualAction} from './contracts';
+
+// Projectiles and telegraphs use the simulation clock. Instant actions get
+// the first 100 ms of their animation, independent of display refresh rate.
+export function releaseFacing(hero:Hero, action:VisualAction, simAge:number, animationAge:number) {
+  if(action.facing === undefined) return;
+  if(action.ability && isProjectileCast(hero,action.ability))
+    return simAge <= PROJECTILE_RULES.windupTicks * FIXED_DT + 1e-8 ? action.facing : undefined;
+  if(hero==='frost' && action.ability==='w')
+    return simAge <= FROST_AREA_RULES.telegraphSeconds + 1e-8 ? action.facing : undefined;
+  // Do not replay a stale turn after a long stall or an asynchronous model swap.
+  return animationAge < .1 - 1e-8 && simAge < .2 - 1e-8 ? action.facing : undefined;
+}
+
 
 /** Bridge 20 Hz simulation samples to continuous render-frame locomotion. */
 export class Locomotion {
