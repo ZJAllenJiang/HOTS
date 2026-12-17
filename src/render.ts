@@ -9,11 +9,11 @@ import {batchStaticArena} from './static-arena';
 import {ProjectileView} from './projectile-view';
 import {Locomotion,gaitRate,smoothing} from './locomotion';
 import * as THREE from 'three';
-import {QUALITY,type Quality} from './settings';
+import {QUALITY,graphicsPreset,type Quality} from './settings';
 import {HeroModels,type ModelInstance} from './model-assets';
 import type {CastAim, Projectile, Renderer, State, Unit, Hero} from './contracts';
 import {PROJECTILE_RULES} from './projectiles';
-import {FROST_AREA_RULES,isProjectileCast} from './sim';
+import {moveSpeed,FROST_AREA_RULES,isProjectileCast} from './sim';
 
 // Original, procedural arena art. All geometry is local to this prototype.
 export function createRenderer(container: HTMLElement,quality:Quality='balanced'): Renderer {
@@ -160,11 +160,13 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       visuals.delete(id);
     }
   }).catch(error => console.warn('Arena tower asset unavailable. Using the built-in tower.', error));
-  const hpBg = new THREE.MeshBasicMaterial({ color: 0x101b24, depthTest: false });
-  const hpAlly = new THREE.MeshBasicMaterial({ color: 0x6ceac3, depthTest: false });
-  const hpEnemy = new THREE.MeshBasicMaterial({ color: 0xff748a, depthTest: false });
-  const manaMaterial = new THREE.MeshBasicMaterial({ color: 0x5b9fff, depthTest: false });
-  const hitMaterial = new THREE.MeshBasicMaterial({color:0xfff4db,depthTest:false,depthWrite:false,toneMapped:false});
+  // Render in the transparent queue after spell light, including the bar backing.
+  const barOverlay = { transparent:true, depthTest:false, depthWrite:false, toneMapped:false };
+  const hpBg = new THREE.MeshBasicMaterial({ color: 0x101b24, ...barOverlay });
+  const hpAlly = new THREE.MeshBasicMaterial({ color: 0x6ceac3, ...barOverlay });
+  const hpEnemy = new THREE.MeshBasicMaterial({ color: 0xff748a, ...barOverlay });
+  const manaMaterial = new THREE.MeshBasicMaterial({ color: 0x5b9fff, ...barOverlay });
+  const hitMaterial = new THREE.MeshBasicMaterial({color:0xfff4db,...barOverlay});
   const slowGeometry = geo(new THREE.RingGeometry(.88,1.04,6));
   const slowMaterial = new THREE.MeshBasicMaterial({color:0xb8f1ff,transparent:true,opacity:.84,depthWrite:false,toneMapped:false});
   const showcase = new HeroShowcase();
@@ -241,6 +243,7 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       const halo = mesh(body, haloGeometry, trim, 0, 2.8, 0); halo.rotation.x = .5;
       barHeight = 4.9; barWidth = 3;
     }
+    body.rotation.order='YXZ';
     body.rotation.y=u.team===0?Math.PI/2:-Math.PI/2;
     const bars = healthbar(u, root, barHeight, barWidth);
     let slow:THREE.Mesh|undefined;
@@ -251,6 +254,13 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       slow.castShadow=slow.receiveShadow=slow.visible=false;
     }
     return { positionEpoch:u.positionEpoch, wasAlive:u.alive, speed:0, locomotion:new Locomotion(u.x,u.z), model:model??undefined, minion, root, body, ...bars, slow, glow, facing: u.team === 0 ? Math.PI / 2 : -Math.PI / 2, kind: u.kind, hero: u.hero };
+  }
+  const pursuit=new THREE.Group();scene.add(pursuit);
+  const arc=geo(new THREE.RingGeometry(1.09,1.21,16,1,-.47,.94));
+  for(let i=0;i<4;i++){
+    const segment=mesh(pursuit,arc,mat(0xff584b,.2,.4,1.1),0,.105,0);
+    segment.rotation.set(-Math.PI/2,0,i*Math.PI/2);
+    segment.castShadow=segment.receiveShadow=false;
   }
   const destination = new THREE.Group(); scene.add(destination);
   ring(destination, 0xf6deb0, .44, .045, .15, .85);
@@ -312,7 +322,7 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
     renderer.render(showcase.scene, showcase.camera);
     return true;
   }
-  function update(s: State, dt: number, aim?: CastAim) {
+  function update(s: State, dt: number, aim?: CastAim, tickFraction=1) {
     if (surface !== container) {
       showcase.clear();
       attach(container);
@@ -368,14 +378,20 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
         if (action.kind === 'attack') v.minion?.attack();
       }
       v.actionSequence=action?.sequence;
-      if (!v.vault&&!releasing&&!newAction&&displaced) v.facing = Math.atan2(dx, dz);
+      if(!v.vault&&!releasing&&!newAction&&u.dest&&Math.hypot(u.dest.x-u.x,u.dest.z-u.z)>.001)
+        v.facing=Math.atan2(u.dest.x-u.x,u.dest.z-u.z);
+      else if (!v.vault&&!releasing&&!newAction&&displaced) v.facing = Math.atan2(dx, dz);
       else if (!v.vault&&!releasing&&!newAction&&!moving&&target) v.facing = Math.atan2(target.x - u.x, target.z - u.z);
       const rotationDelta = Math.atan2(Math.sin(v.facing - v.body.rotation.y), Math.cos(v.facing - v.body.rotation.y));
-      v.body.rotation.y += rotationDelta * smoothing(releasing?27:13,frame);
-      const positionBlend = smoothing(20,frame);
-      let renderDx = (u.x - v.root.position.x) * positionBlend;
-      let renderDz = (u.z - v.root.position.z) * positionBlend;
-      if(v.vault){
+      v.body.rotation.y += rotationDelta * smoothing(releasing?31:u===player?27:17,frame);
+      const running=(moving||!!u.dest)&&u.playerOrder!=='hold';
+      const lean=running&&v.model&&!reducedMotion.matches&&!v.vault?THREE.MathUtils.clamp(-rotationDelta*.06,-.095,.095):0;
+      v.body.rotation.z += (lean-v.body.rotation.z)*smoothing(16,frame);
+      const stationaryPlayer=u===player&&!u.dest&&u.playerOrder!=='attack';
+      const pos=v.locomotion.visualPosition(stationaryPlayer?1:tickFraction,u.dest,u.dest?moveSpeed(u):0);
+      let renderDx = frame>0?pos.x-v.root.position.x:0;
+      let renderDz = frame>0?pos.z-v.root.position.z:0;
+      if(v.vault&&frame>0){
         v.vault.age+=frame;
         const t=Math.min(1,v.vault.age/.32), eased=t*(2-t);
         renderDx=v.vault.x+(u.x-v.vault.x)*eased-v.root.position.x;
@@ -385,8 +401,8 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       v.root.position.x += renderDx;
       v.root.position.z += renderDz;
       const speed = frame > 0 ? Math.hypot(renderDx, renderDz) / frame : 0;
-      v.speed += (speed - v.speed) * smoothing(10,frame);
-      if(v.model){v.model.update(moving?'run':'idle',frame,gaitRate(v.speed));}
+      v.speed += (speed - v.speed) * smoothing(20,frame);
+      if(v.model){v.model.update(running?'run':'idle',frame,gaitRate(v.speed));}
       else if (v.minion) {
         v.minion.update(v.speed,frame);
       }
@@ -402,6 +418,15 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       if (v.mana) { const mana = Math.max(0, Math.min(1, u.mana / u.maxMana)); v.mana.scale.x = width * mana; v.mana.position.x = -width * (1 - mana) / 2; }
     }
     for (const [id, v] of visuals) if (!unitsById.has(id)) { v.model?.dispose(); scene.remove(v.root); visuals.delete(id); }
+    const locked=player?.alive&&player.playerOrder==='attack'&&player.target!==null
+      ?unitsById.get(player.target):undefined;
+    pursuit.visible=!!locked?.alive;
+    if(locked?.alive){
+      const point=visuals.get(locked.id)?.root.position??locked;
+      pursuit.position.set(point.x,0,point.z);
+      pursuit.rotation.y=reducedMotion.matches?0:elapsed*.85;
+      pursuit.scale.setScalar(locked.kind==='tower'?1.7:locked.kind==='minion' ? .7:1);
+    }
     destination.visible = !!player?.alive && !!player.dest;
     selection.visible = !!player?.alive;
     if (player) { const position = visuals.get(player.id)?.root.position ?? player; selection.position.set(position.x, 0, position.z); selection.scale.setScalar(reducedMotion.matches ? 1 : 1 + Math.sin(elapsed * 3) * .025); }
@@ -417,8 +442,8 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
     update,
     showHero,
     importModel(hero,data){return models.import(hero,data);},
-    setQuality(value){
-      const preset=QUALITY[value];renderer.setPixelRatio(Math.min(window.devicePixelRatio,preset.pixelRatio));
+    setQuality(value,level=0){
+      const preset=graphicsPreset(value,level);renderer.setPixelRatio(Math.min(window.devicePixelRatio,preset.pixelRatio));
       renderer.shadowMap.enabled=preset.shadows;sun.shadow.mapSize.set(preset.shadowSize,preset.shadowSize);
       sun.shadow.map?.dispose();sun.shadow.map=null;renderer.shadowMap.needsUpdate=true;resize();
     },

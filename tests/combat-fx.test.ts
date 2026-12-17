@@ -72,7 +72,7 @@ it('shows guardian W columns and ranger area impacts immediately without extra m
     expect(shock.scale.x).toBeCloseTo(2.7);
     expect(pieces).toHaveLength(7);
     expect(pieces.every(piece => piece.scale.x >= .4 && piece.scale.y >= .85)).toBe(true);
-    expect(root.children).toHaveLength(19);
+    expect(root.children.length).toBeLessThanOrEqual(14);
     fx.dispose();
   }
 });
@@ -123,4 +123,63 @@ it('keeps spell effects during attack crowds and releases their resources on res
   fx.dispose();
   expect(scene.children).toHaveLength(0);
   expect(geometryDispose).toHaveBeenCalledTimes(1);
+});
+
+it('uses distinct ultimate motifs, shared translucent geometry and finite transforms across every kit', () => {
+  const scene = new THREE.Scene();
+  const fx = new CombatFx(scene);
+  const patterns = new Set<THREE.BufferGeometry>();
+  for (const hero of ['guardian','ranger','frost'] as const) {
+    for (const ability of ['q','w','e','r'] as const) {
+      const cast:Effect = {hero,ability,kind:'burst',team:0,radius:4.5,x:2,z:1,life:.65,origin:{x:0,z:0}};
+      fx.update([cast],0);
+      const root=scene.children[0];
+      if(ability==='r')patterns.add((root.getObjectByName('ultimate-'+hero) as FxMesh).geometry);
+      expect(root.children.length).toBeLessThanOrEqual(18);
+      for(const mesh of root.children as FxMesh[]) {
+        const attr=mesh.geometry.getAttribute('color');
+        expect(attr.itemSize).toBe(4);
+        expect(attr.count).toBe(mesh.geometry.getAttribute('position').count);
+        expect(mesh.material.depthWrite).toBe(false);
+      }
+      for(const life of [.5,.27,.01]){
+        cast.life=life;
+        fx.update([cast],.05);
+        root.updateMatrixWorld(true);
+        expect(root.children.every(m=>m.matrixWorld.elements.every(Number.isFinite))).toBe(true);
+      }
+    }
+  }
+  expect(patterns.size).toBe(3);
+  fx.dispose();
+});
+
+it('protects warning boundaries and the player flash from overlapping casts without compounding on pause', () => {
+  const scene=new THREE.Scene(), fx=new CombatFx(scene);
+  const own:Effect={hero:'ranger',ability:'w',kind:'burst',team:0,radius:4.5,x:0,z:0,life:.65,sourceId:1};
+  const other:Effect={...own,sourceId:2,x:1};
+  const warning:Effect={...own,team:1,sourceId:3,kind:'telegraph',x:2};
+  const items=[own,other,warning];
+  fx.update(items,0,1);
+  const at=(x:number)=>scene.children.find(o=>o.position.x===x)!;
+  const alpha=(x:number,name='area-shock')=>(at(x).getObjectByName(name) as FxMesh).material.opacity;
+  expect(alpha(1)).toBeLessThan(alpha(0));
+  expect(alpha(1,'area-edge')).toBe(alpha(0,'area-edge'));
+  expect(at(2).renderOrder).toBeGreaterThan(at(1).renderOrder);
+  const initial=alpha(1);
+  fx.update(items,0,1);
+  expect(alpha(1)).toBe(initial);
+  fx.update([other],0,1);
+  expect(alpha(1)).toBe(1);
+  fx.dispose();
+});
+
+it('keeps soldier glints shorter and dimmer than hero hits',()=>{
+  const scene=new THREE.Scene(), fx=new CombatFx(scene);
+  const basic:Effect={kind:'attack',team:1,x:0,z:0,radius:.5,life:.15,origin:{x:-2,z:0}};
+  fx.update([basic,{...basic,minionAttack:true,x:.1}],0);
+  const light=(x:number)=>scene.children.find(o=>o.position.x===x)!.children[1] as FxMesh;
+  expect(light(.1).scale.y).toBeLessThan(light(0).scale.y);
+  expect(light(.1).material.opacity).toBeLessThan(light(0).material.opacity);
+  fx.dispose();
 });

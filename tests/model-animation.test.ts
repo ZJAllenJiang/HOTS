@@ -60,3 +60,20 @@ it('preserves authored duration and allows movement to interrupt a long cast',()
  animation.play('cast');animation.update('idle',.5);expect(bone.position.y).toBeCloseTo(5);
  animation.update('run',.2);expect(bone.position.y).toBeCloseTo(.2);animation.dispose();
 });
+it('keeps the stride in phase through an upper body action and pause',()=>{
+ const root=new THREE.Group(),hips=new THREE.Group(),aim=new THREE.Group();
+ hips.name='hips';aim.name='aim';root.add(hips,aim);
+ const rigClip=(name:string,leg:number,arm:number)=>new THREE.AnimationClip(name,1,[
+  new THREE.NumberKeyframeTrack('hips.position[y]',[0,1],[0,leg]),
+  new THREE.NumberKeyframeTrack('aim.position[y]',[0,1],[0,arm])
+ ]);
+ const clips={idle:rigClip('idle',0,0),run:rigClip('run',1,0),cast:rigClip('cast',100,10)};
+ const animation=new ModelAnimation(root,clips,true);
+ animation.update('run',.2);animation.play('cast');
+ animation.update('run',.1);animation.update('run',0);animation.update('run',.1);
+ expect(hips.position.y).toBeCloseTo(.4);expect(aim.position.y).toBeCloseTo(2);
+ animation.update('run',.15);
+ expect(hips.position.y).toBeCloseTo(.55);expect(aim.position.y).toBeCloseTo(0);
+ expect(clips.cast.tracks).toHaveLength(2);
+ animation.dispose();
+});

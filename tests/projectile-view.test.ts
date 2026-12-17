@@ -87,3 +87,56 @@ it('finishes at the simulation first hit without delaying damage feedback',()=>{
  expect(state.damageEvents.some(event=>event.ability==='q')).toBe(true);
  expect(scene.children).toContain(root);view.dispose();
 });
+
+it('grows a fading wake behind the bolt, preserving its length on pause', () => {
+  const scene = new THREE.Scene(), view = new ProjectileView(scene);
+  const p: Projectile = {id: 1, sourceId: 1, team: 0, hero: 'ranger',
+    x: 0, z: 0, dirX: 1, dirZ: 0, launchTick: 3, distanceRemaining: 14};
+  view.update([p], 3, .05);
+  const root = scene.children[0];
+  const wake = root.getObjectByName('comet-wake')!;
+  expect(wake.visible).toBe(false);
+  const tailX = () => wake.localToWorld(new THREE.Vector3(0, .5, 0)).x;
+  const headX = () => wake.localToWorld(new THREE.Vector3(0, -.5, 0)).x;
+  p.x = 1.2;
+  view.update([p], 4, .025);
+  expect(wake.visible).toBe(true);
+  expect(tailX()).toBeCloseTo(0);
+  expect(headX()).toBeCloseTo(.6);
+  view.update([p], 4, 0);
+  expect(tailX()).toBeCloseTo(0);
+  expect(headX()).toBeCloseTo(.6);
+  p.x = 8.4;
+  view.update([p], 10, .05);
+  expect(headX()).toBeCloseTo(8.4);
+  expect(tailX()).toBeCloseTo(4.2);
+  let draws = 0;
+  root.traverseVisible(part => { if (part instanceof THREE.Mesh) draws++; });
+  expect(draws).toBeLessThanOrEqual(5);
+  view.dispose();
+});
+
+it('shares a soft wake within each hero palette and releases its map only on disposal', () => {
+  const scene = new THREE.Scene(), view = new ProjectileView(scene);
+  const p: Projectile = {id: 1, sourceId: 1, team: 0, hero: 'frost',
+    x: 0, z: 0, dirX: 1, dirZ: 0, launchTick: 3, distanceRemaining: 14};
+  view.update([p, {...p, id: 2, team: 1}, {...p, id: 3, hero: 'ranger'}], 6, .05);
+  const maps = scene.children.map(root => {
+    const wake = root.getObjectByName('comet-wake') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+    expect(wake.material.depthWrite).toBe(false);
+    const {data, width, height} = wake.material.map!.image as THREE.DataTexture['image'];
+    const alpha = (row: number) => data[(width * row + width/2)*4 + 3];
+    expect(alpha(0)).toBeGreaterThan(alpha(height/2));
+    expect(alpha(height/2)).toBeGreaterThan(alpha(height-1));
+    expect(alpha(height-1)).toBe(0);
+    return wake.material.map!;
+  });
+  expect(maps[0]).toBe(maps[1]);
+  expect(maps[0]).not.toBe(maps[2]);
+  let released = 0;
+  maps[0].addEventListener('dispose', () => released++);
+  view.clear();
+  expect(released).toBe(0);
+  view.dispose();
+  expect(released).toBe(1);
+});
