@@ -7,7 +7,7 @@ import {ModelAnimation,type Motion} from './model-animation';
 import {createPrismWardenArt} from './prism-warden';
 import {createRangerArt} from './ranger-art';
 import {createGuardianArt} from './guardian-art';
-import {PATHFINDER_ART} from './pathfinder-art';
+import {moonbloom,PATHFINDER_ART} from './pathfinder-art';
 
 export type {Motion} from './model-animation';
 interface Template {gltf:GLTF;clips:Partial<Record<Motion,THREE.AnimationClip>>;height:number;bundledRanger:boolean}
@@ -17,9 +17,16 @@ export class HeroModels {
   private generations=new Map<Hero,number>();
   private dead=false;
   constructor(private changed:(hero:Hero)=>void){}
-  private readonly originals: Record<Hero,{instantiate():ModelInstance;dispose():void}>= {
+  private readonly originals: Record<Exclude<Hero,"bloom">,{instantiate():ModelInstance;dispose():void}>= {
     frost:createPrismWardenArt(),ranger:createRangerArt(),guardian:createGuardianArt(),
   };
+  async loadBloom(){
+    if(!moonbloom||this.dead||this.generations.has('bloom'))return;
+    const response=await fetch(moonbloom.model);
+    if(!response.ok)throw Error('Moonbloom unavailable');
+    const data=await response.arrayBuffer();
+    if(!this.dead&&!this.generations.has('bloom'))await this.import('bloom',data);
+  }
   async loadRanger() {
     if (this.dead || this.generations.has('ranger')) return false;
     const response = await fetch(PATHFINDER_ART.model);
@@ -50,7 +57,7 @@ export class HeroModels {
   }
   instantiate(hero:Hero):ModelInstance|null {
     if(this.dead)return null;
-    const t=this.templates.get(hero);if(!t)return this.originals[hero].instantiate();
+    const t=this.templates.get(hero);if(!t)return hero==='bloom'?null:this.originals[hero].instantiate();
     const scene=clone(t.gltf.scene);
     // Measure the actual idle pose, not the unanimated bind pose.
     const pose=new THREE.AnimationMixer(scene);
@@ -82,7 +89,7 @@ export class HeroModels {
       }
     },play(motion,ability){
       if(t.bundledRanger&&ability==='e'){rollAge=0;return;}
-      animation.play(motion);
+      animation.play(motion,hero==='bloom'&&ability==='r'?t.gltf.animations.find(c=>c.name==='nova'):undefined);
     },
       dispose(){animation.dispose();scene.traverse(o=>{if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});root.removeFromParent();}};
   }

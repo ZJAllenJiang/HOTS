@@ -148,3 +148,5 @@
   .studio-controls {right:10%;bottom:23%}
   .studio-controls button {min-width:24px;padding:0 4px}
 }
+.hero-cards:has(> :nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media(min-width:901px){.hero-cards:has(> :nth-child(4)) .card-portrait{width:32%;min-width:32%}.hero-cards:has(> :nth-child(4)) .hero-card{padding-right:4px}}

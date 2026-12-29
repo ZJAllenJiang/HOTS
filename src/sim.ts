@@ -3,6 +3,12 @@ import {PROJECTILE_RULES, projectileContact} from './projectiles';
 
 export interface Ability {name:string;cost:number;cooldown:number;range:number;description:string}
 export const ABILITIES: Record<Hero,Record<Key,Ability>> = {
+  bloom: {
+    q:{name:'Thorn',cost:30,cooldown:4,range:12,description:'Deal 125 area damage.'},
+    w:{name:'Moonflower',cost:55,cooldown:8,range:13,description:'Heal allied heroes for 260.'},
+    e:{name:'Silk',cost:45,cooldown:11,range:11,description:'Slow enemy heroes and minions by 40% for 1.5 seconds.'},
+    r:{name:'Full Bloom',cost:100,cooldown:40,range:14,description:'Heal allied heroes for 450 and deal 220 damage to enemies.'},
+  },
   ranger: {
     q:{name:'Swift Arrow',cost:35,cooldown:5,range:15,description:'Fire an arrow that deals 190 damage to the first enemy hit.'},
     w:{name:'Arrow Volley',cost:50,cooldown:9,range:13,description:'Deal 140 damage in a wide area.'},
@@ -22,8 +28,9 @@ export const ABILITIES: Record<Hero,Record<Key,Ability>> = {
     r:{name:'Judgment',cost:90,cooldown:35,range:11,description:'Deal 320 area damage and restore 200 health.'},
   },
 };
-export function isProjectileCast(hero:Hero,key:Key){return key==='q'&&hero!=='guardian';}
+export function isProjectileCast(hero:Hero,key:Key){return key==='q'&&(hero==='ranger'||hero==='frost');}
 export function areaRadius(hero:Hero,key:Key){
+  if(hero==='bloom'&&key==='e')return 4;
   if(key==='e')return hero==='guardian'?6:0;
   if(isProjectileCast(hero,key))return 0;
   return key==='r'?6:key==='w'?4.5:3.5;
@@ -42,6 +49,7 @@ export const FIXED_DT=.05;
 export const FROST_AREA_RULES=Object.freeze({telegraphTicks:7,telegraphSeconds:.35,damage:180,slowTicks:30,slowSeconds:1.5,slowMultiplier:.6});
 const accumulator = new WeakMap<State,number>();
 const stats:Record<Hero,{hp:number;mana:number;damage:number;range:number;speed:number}> = {
+  bloom:{hp:1700,mana:560,damage:58,range:7,speed:5.7},
   ranger:{hp:1800,mana:450,damage:82,range:8,speed:6},
   frost:{hp:1650,mana:550,damage:65,range:7.5,speed:5.6},
   guardian:{hp:2900,mana:450,damage:78,range:3.2,speed:5.2},
@@ -120,13 +128,29 @@ function cast(s:State,u:Unit,key:Key,x:number,z:number):boolean {
   const dx=x-u.x,dz=z-u.z;
   u.mana-=a.cost;u.cooldowns[key]=a.cooldown;
   u.visualAction={sequence:(u.visualAction?.sequence??0)+1,kind:'cast',time:s.time,x,z,ability:key};
-  if(key==='q'&&hero!=='guardian'){
+  if(key==='q'&&(hero==='ranger'||hero==='frost')){
     const aimDistance=Math.hypot(dx,dz);
     s.projectiles.push({
       id:s.nextProjectileId++,sourceId:u.id,team:u.team,hero,x:u.x,z:u.z,
       dirX:dx/aimDistance,dirZ:dz/aimDistance,
       launchTick:s.tick+PROJECTILE_RULES.windupTicks,distanceRemaining:a.range,
     });
+    return true;
+  }
+  if(hero==='bloom'){
+    const radius=areaRadius(hero,key);
+    for(const unit of s.units){
+      if(!unit.alive||distance(unit,target)>radius)continue;
+      if(unit.team===u.team){
+        if(unit.kind==='hero'&&(key==='w'||key==='r'))
+          unit.hp=Math.min(unit.maxHp,unit.hp+(key==='w'?260:450));
+      }else if(key==='e'&&(unit.kind==='hero'||unit.kind==='minion'||unit.kind==='dummy')){
+        unit.slowUntilTick=Math.max(unit.slowUntilTick??0,s.tick+FROST_AREA_RULES.slowTicks);
+        unit.slowMultiplier=FROST_AREA_RULES.slowMultiplier;
+      }else if(key==='q'||key==='r')damage(s,u,unit,key==='q'?125:220,key);
+    }
+    const kind={q:'burst',w:'heal',e:'snare',r:'ultimate'}[key];
+    s.effects.push({x,z,radius,life:key==='r'?.9:.6,team:u.team,kind,hero,ability:key,sourceId:u.id});
     return true;
   }
   if(hero==='frost'&&key==='w'){
@@ -168,7 +192,7 @@ export function command(s:State,c:Command):void {
   else if(c.type==='attack'){
     const t=s.units.find(u=>u.id===c.id);if(t&&legalTarget(s,p,t)){p.target=t.id;p.dest=null;p.playerOrder='attack';}
   }else if(cast(s,p,c.key,c.x,c.z)){
-    if(c.key==='e'&&p.hero!=='guardian'){p.target=null;delete p.playerOrder;}
+    if(c.key==='e'&&(p.hero==='ranger'||p.hero==='frost')){p.target=null;delete p.playerOrder;}
     else if(p.playerOrder==='hold')delete p.playerOrder;
   }
 }

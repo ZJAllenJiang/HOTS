@@ -38,3 +38,10 @@
 - [ ] 5.4 在固定硬件与负载下记录性能/带宽/容量；按实测计算费用后开放朋友试玩。
 
 完成标准：只有拥有对应测试/人工验收证据和可用链接的里程碑才能勾选完成。设计通过不等于实现完成。
+
+### Moonbloom experimental player slot · feature/moonbloom-support, base 9962bbd
+
+- Design → tech art. Add a healer with a pale head silhouette and purple petals. Source and rebuild steps in tools/moonbloom/README.md.
+- Tech art → gameplay. Local public/models/moonbloom/sylvara.glb, 44,329 triangles and five clips. The lobby and battle share the rig. Only select the character when the build contains all assets.
+- Gameplay → QA. src/sim.ts and tests/moonbloom.test.ts cover targeted damage, area healing, slow expiry and the level-three ultimate. 128 tests passed. Clean three-slot and private four-slot offline builds succeeded.
+- QA → release. Headless Chromium WebGL, 1440×920, dist-offline/hots-aram-offline.html. Moonbloom-Lobby.png shows four cards and the animated model. Moonbloom-Training.png shows the player, HUD and R cooldown. At normal zoom the purple costume loses contrast on dark stone. Pending macOS and Windows hardware performance, ten-hero balance and visual review. No deployment.

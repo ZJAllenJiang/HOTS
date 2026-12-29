@@ -1,4 +1,4 @@
-export type Hero = 'ranger'|'frost'|'guardian';
+export type Hero = 'ranger'|'frost'|'guardian'|'bloom';
 export type Mode = 'training'|'battle';
 export type Key = 'q'|'w'|'e'|'r';
 export interface VisualAction {sequence:number;kind:'attack'|'cast';time:number;x:number;z:number;ability?:Key}

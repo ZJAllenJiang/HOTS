@@ -182,6 +182,12 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
     container.dataset.rangerAsset = 'fallback';
     console.warn('Grayharbor model unavailable. Using the built-in geometry.', error);
   });
+  let bloomStarted=false;
+  function requestBloom(hero:Hero){
+    if(hero!=='bloom'||bloomStarted)return;
+    bloomStarted=true;
+    void models.loadBloom().catch(error=>{bloomStarted=false;console.warn(error);});
+  }
   const laneMinions=createLaneMinionArt();
   function healthbar(u: Unit, root: THREE.Group, y: number, width: number) {
     const bar = new THREE.Group(); bar.position.y = y; root.add(bar); bar.renderOrder = 30;
@@ -208,6 +214,7 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       ring(root, 0xe6e3b0, u.hero === 'guardian' ? .87 : .69, .025, .085, .25);
       model = models.instantiate(u.hero);
       if (model) body.add(model.root);
+      else if(u.hero==='bloom')cyl(body,0xd078dd,0,1,0,.55,2);
       if (u.hero === 'guardian') { barHeight = 2.95; barWidth = 1.9; }
       if (u.hero === 'frost') barHeight = 3.15;
     } else if (u.kind === 'minion') {
@@ -312,6 +319,7 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
     resize();
   }
   function showHero(hero: Hero, host: HTMLElement, dt: number, view?:import('./studio-controls').StudioView) {
+    requestBloom(hero);
     if ((hero === 'ranger' && container.dataset.rangerAsset === 'loading') || !showcase.select(hero, models)) {
       attach(container);
       return false;
@@ -323,6 +331,7 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
     return true;
   }
   function update(s: State, dt: number, aim?: CastAim, tickFraction=1) {
+    if(!bloomStarted&&s.units[0]?.hero==='bloom')requestBloom('bloom');
     if (surface !== container) {
       showcase.clear();
       attach(container);
