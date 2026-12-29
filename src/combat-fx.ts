@@ -84,6 +84,20 @@ function attack(root:THREE.Group, geo:Geometries, mats:Materials, effect:Effect)
   const reach=effect.minionAttack?Math.min(span,.95):Math.min(span,7);
   const spark=ground(root,geo.bloom,mats.highlight,1,.8);
   const cut=mesh(root,geo.streak,mats.team);
+  if(effect.hero==='bloom'){
+    const h=1.25;
+    cut.material=mats.color;
+    cut.position.y=h;
+    cut.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(dx,.7,dz).normalize());
+    spark.position.y=h;
+    return t=>{
+      const fade=1-t;
+      mats.color.opacity=fade;
+      mats.highlight.opacity=fade;
+      spark.scale.setScalar(.52+t*.7);
+      cut.scale.set(.32*fade,Math.max(0,reach-1)*.5*fade,.32*fade);
+    };
+  }
   cut.position.y=.8;
   cut.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(dx,.22,dz).normalize());
   return t=>{

@@ -36,3 +36,27 @@ it('unlocks full bloom at level three and applies both effects',()=>{
   expect(p.hp).toBe(p.maxHp-50);
   expect(enemy.hp).toBeCloseTo(enemy.maxHp-220*1.08);
 });
+
+it('lands contact 250ms after the pose starts, and only once',()=>{
+  const s=createGame('training','bloom'),[p,d]=s.units;
+  p.x=-6;
+  step(s,.05);
+  expect(p.visualAction?.kind).toBe('attack');
+  step(s,.20);
+  expect(d.hp).toBe(d.maxHp);
+  step(s,.05);
+  expect(d.hp).toBe(d.maxHp-58);
+  expect(s.effects.some(f=>f.kind==='attack'&&f.hero==='bloom')).toBe(true);
+  step(s,.65);
+  expect(d.hp).toBe(d.maxHp-58);
+});
+it('cancels an unfinished strike on movement, stop or spell',()=>{
+  for(const order of [{type:'move',x:-11,z:1},{type:'stop'},{type:'cast',key:'w',x:-6,z:0}] as const){
+    const s=createGame('training','bloom'),[p,d]=s.units;
+    p.x=-6;step(s,.1);
+    expect(p.bloomStrike).toBeDefined();
+    command(s,order);
+    expect(p.bloomStrike).toBeUndefined();
+    step(s,.25);expect(d.hp).toBe(d.maxHp);
+  }
+});

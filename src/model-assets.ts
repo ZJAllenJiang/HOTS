@@ -71,7 +71,20 @@ export class HeroModels {
     root.add(grounded);grounded.add(scene);grounded.position.y=-box.min.y;root.scale.setScalar(scale);
     // Preserve the authored X/Z pivot: a staff or cape must not shift the actor's center.
     scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=true;o.receiveShadow=true;}});
-    const animation=new ModelAnimation(scene,t.clips,t.bundledRanger);
+    const bloom=hero==='bloom'&&!!scene.getObjectByName('mixamorigHips');
+    const animation=new ModelAnimation(scene,t.clips,bloom?'bloom':t.bundledRanger);
+    // Keep the hand thrust near 250 ms. Only retime per-instance copies.
+    const gesture=(name:string,seconds:number)=>{
+      const clip=t.gltf.animations.find(c=>c.name===name)?.clone();
+      if(clip&&clip.duration>0){
+        const factor=seconds/clip.duration;
+        clip.tracks.forEach(track=>track.scale(factor));
+        clip.resetDuration();
+      }
+      return clip;
+    };
+    const gestures=bloom?{attack:gesture('attack',.60),q:gesture('attack',.46),
+      w:gesture('cast',.72),e:gesture('cast',.5),r:gesture('nova',.93)}:undefined;
     const projectileAnchor=scene.getObjectByName('projectile_origin');
     const rollPivot=new THREE.Group();
     if(t.bundledRanger){
@@ -89,7 +102,7 @@ export class HeroModels {
       }
     },play(motion,ability){
       if(t.bundledRanger&&ability==='e'){rollAge=0;return;}
-      animation.play(motion,hero==='bloom'&&ability==='r'?t.gltf.animations.find(c=>c.name==='nova'):undefined);
+      animation.play(motion,gestures?.[ability??'attack']);
     },
       dispose(){animation.dispose();scene.traverse(o=>{if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});root.removeFromParent();}};
   }

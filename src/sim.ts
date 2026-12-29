@@ -46,6 +46,7 @@ export const PACING = Object.freeze({ firstWave: 12, waveInterval: 30, minionSpe
   minionRange: 2.4, minionAggro: 8,
   towerHealth: 12000, coreHealth: 18000, aiCastInterval: 1.6 });
 export const FIXED_DT=.05;
+export const BLOOM_STRIKE_TICKS=5;
 export const FROST_AREA_RULES=Object.freeze({telegraphTicks:7,telegraphSeconds:.35,damage:180,slowTicks:30,slowSeconds:1.5,slowMultiplier:.6});
 const accumulator = new WeakMap<State,number>();
 const stats:Record<Hero,{hp:number;mana:number;damage:number;range:number;speed:number}> = {
@@ -97,6 +98,7 @@ function damage(s:State,source:Unit,target:Unit,amount:number,ability?:Key){
       amount:previousHp-target.hp,incoming:target.id===s.playerId,ability});
   }
   if(target.hp>0)return;
+  delete target.bloomStrike;
   target.alive=false;delete target.playerOrder;delete target.slowUntilTick;delete target.slowMultiplier;target.target=null;target.dest=null;target.deaths++;
   if(target.kind==='hero'){
     source.kills++;s.teams[source.team].kills++;target.respawn=8+Math.floor(s.time/60)*2;grantXP(s,source.team,160);
@@ -126,6 +128,8 @@ function cast(s:State,u:Unit,key:Key,x:number,z:number):boolean {
   const a=ABILITIES[u.hero][key];
   const hero=u.hero;
   const dx=x-u.x,dz=z-u.z;
+  // A spell takes priority over an uncommitted basic attack.
+  if(u.bloomStrike){delete u.bloomStrike;u.attackCooldown=0;}
   u.mana-=a.cost;u.cooldowns[key]=a.cooldown;
   u.visualAction={sequence:(u.visualAction?.sequence??0)+1,kind:'cast',time:s.time,x,z,ability:key};
   if(key==='q'&&(hero==='ranger'||hero==='frost')){
@@ -184,8 +188,11 @@ export function command(s:State,c:Command):void {
     if(s.talent===null&&s.teams[p.team].level>=2&&Number.isInteger(c.index)&&c.index>=0&&c.index<3){s.talent=c.index;if(c.index===2){p.maxHp*=1.25;p.hp=p.maxHp;}}return;
   }
   if(!p.alive)return;
+  if(c.type==='move'&&(!Number.isFinite(c.x)||!Number.isFinite(c.z)))return;
+  if(p.bloomStrike&&(c.type==='stop'||c.type==='move')){
+    delete p.bloomStrike;p.attackCooldown=0;
+  }
   if(c.type==='move'){
-    if(!Number.isFinite(c.x)||!Number.isFinite(c.z))return;
     delete p.playerOrder;
     p.dest={x:clamp(c.x,-35,35),z:clamp(c.z,-9,9)};p.target=null;
   }else if(c.type==='stop'){p.dest=null;p.target=null;p.playerOrder='hold';}
@@ -308,6 +315,16 @@ function tick(s:State){
     const player=u.id===s.playerId;
     const mobile=u.kind==='hero'||u.kind==='minion';
     if(!player&&mobile&&s.mode==='battle'&&s.time<PACING.firstWave)continue;
+    if(u.bloomStrike&&s.tick>=u.bloomStrike.readyTick){
+      const victim=s.units.find(v=>v.id===u.bloomStrike?.targetId);
+      delete u.bloomStrike;
+      if(victim&&legalTarget(s,u,victim)&&distance(u,victim)<=range(u)+.6){
+        damage(s,u,victim,stats.bloom.damage);
+        s.effects.push({x:victim.x,z:victim.z,radius:.5,life:.2,team:u.team,kind:'attack',
+          sourceId:u.id,origin:{x:u.x,z:u.z},hero:'bloom'});
+        if(s.winner!==null)break;
+      }
+    }
     if(player&&u.dest){moveToward(u,u.dest.x,u.dest.z,FIXED_DT);if(distance(u,u.dest)<.05){u.x=u.dest.x;u.z=u.dest.z;u.dest=null;}continue;}
     if(player&&u.playerOrder==='hold')continue;
     let t:Unit|undefined;
@@ -333,6 +350,14 @@ function tick(s:State){
         }
       }
       if(t.alive&&distance(u,t)<=r&&u.attackCooldown<=1e-8){
+        if(u.hero==='bloom'&&u.kind==='hero'){
+          const last=u.visualAction;
+          if(last?.kind==='cast'&&s.time-last.time<(last.ability==='r' ? .55 : .32))continue;
+          u.bloomStrike={targetId:t.id,readyTick:s.tick+BLOOM_STRIKE_TICKS};
+          u.visualAction={sequence:(last?.sequence??0)+1,kind:'attack',time:s.time,x:t.x,z:t.z};
+          u.attackCooldown=s.talent===1&&player ? .7 : 1;
+          continue;
+        }
         // Preserve a just-accepted cast when AI also attacks in the same render interval.
         if((u.visualAction?.kind!=='cast'||s.time-u.visualAction.time>.15)&&!s.pendingAreas.some(area=>area.sourceId===u.id))
           u.visualAction={sequence:(u.visualAction?.sequence??0)+1,kind:'attack',time:s.time,x:t.x,z:t.z};
