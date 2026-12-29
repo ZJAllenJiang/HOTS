@@ -3,6 +3,12 @@ import {PROJECTILE_RULES, projectileContact} from './projectiles';
 
 export interface Ability {name:string;cost:number;cooldown:number;range:number;description:string}
 export const ABILITIES: Record<Hero,Record<Key,Ability>> = {
+  bloom: {
+    q:{name:'Thorn',cost:30,cooldown:4,range:12,description:'Deal 125 area damage.'},
+    w:{name:'Moonflower',cost:55,cooldown:8,range:13,description:'Heal allied heroes for 260.'},
+    e:{name:'Silk',cost:45,cooldown:11,range:11,description:'Slow enemy heroes and minions by 40% for 1.5 seconds.'},
+    r:{name:'Full Bloom',cost:100,cooldown:40,range:14,description:'Heal allied heroes for 450 and deal 220 damage to enemies.'},
+  },
   ranger: {
     q:{name:'Swift Arrow',cost:35,cooldown:5,range:15,description:'Fire an arrow that deals 190 damage to the first enemy hit.'},
     w:{name:'Arrow Volley',cost:50,cooldown:9,range:13,description:'Deal 140 damage in a wide area.'},
@@ -22,8 +28,9 @@ export const ABILITIES: Record<Hero,Record<Key,Ability>> = {
     r:{name:'Judgment',cost:90,cooldown:35,range:11,description:'Deal 320 area damage and restore 200 health.'},
   },
 };
-export function isProjectileCast(hero:Hero,key:Key){return key==='q'&&hero!=='guardian';}
+export function isProjectileCast(hero:Hero,key:Key){return key==='q'&&(hero==='ranger'||hero==='frost');}
 export function areaRadius(hero:Hero,key:Key){
+  if(hero==='bloom'&&key==='e')return 4;
   if(key==='e')return hero==='guardian'?6:0;
   if(isProjectileCast(hero,key))return 0;
   return key==='r'?6:key==='w'?4.5:3.5;
@@ -39,9 +46,11 @@ export const PACING = Object.freeze({ firstWave: 12, waveInterval: 30, minionSpe
   minionRange: 2.4, minionAggro: 8,
   towerHealth: 12000, coreHealth: 18000, aiCastInterval: 1.6 });
 export const FIXED_DT=.05;
+export const BLOOM_STRIKE_TICKS=5;
 export const FROST_AREA_RULES=Object.freeze({telegraphTicks:7,telegraphSeconds:.35,damage:180,slowTicks:30,slowSeconds:1.5,slowMultiplier:.6});
 const accumulator = new WeakMap<State,number>();
 const stats:Record<Hero,{hp:number;mana:number;damage:number;range:number;speed:number}> = {
+  bloom:{hp:1700,mana:560,damage:58,range:7,speed:5.7},
   ranger:{hp:1800,mana:450,damage:82,range:8,speed:6},
   frost:{hp:1650,mana:550,damage:65,range:7.5,speed:5.6},
   guardian:{hp:2900,mana:450,damage:78,range:3.2,speed:5.2},
@@ -89,6 +98,7 @@ function damage(s:State,source:Unit,target:Unit,amount:number,ability?:Key){
       amount:previousHp-target.hp,incoming:target.id===s.playerId,ability});
   }
   if(target.hp>0)return;
+  delete target.bloomStrike;
   target.alive=false;delete target.playerOrder;delete target.slowUntilTick;delete target.slowMultiplier;target.target=null;target.dest=null;target.deaths++;
   if(target.kind==='hero'){
     source.kills++;s.teams[source.team].kills++;target.respawn=8+Math.floor(s.time/60)*2;grantXP(s,source.team,160);
@@ -118,15 +128,33 @@ function cast(s:State,u:Unit,key:Key,x:number,z:number):boolean {
   const a=ABILITIES[u.hero][key];
   const hero=u.hero;
   const dx=x-u.x,dz=z-u.z;
+  // A spell takes priority over an uncommitted basic attack.
+  if(u.bloomStrike){delete u.bloomStrike;u.attackCooldown=0;}
   u.mana-=a.cost;u.cooldowns[key]=a.cooldown;
   u.visualAction={sequence:(u.visualAction?.sequence??0)+1,kind:'cast',time:s.time,x,z,ability:key};
-  if(key==='q'&&hero!=='guardian'){
+  if(key==='q'&&(hero==='ranger'||hero==='frost')){
     const aimDistance=Math.hypot(dx,dz);
     s.projectiles.push({
       id:s.nextProjectileId++,sourceId:u.id,team:u.team,hero,x:u.x,z:u.z,
       dirX:dx/aimDistance,dirZ:dz/aimDistance,
       launchTick:s.tick+PROJECTILE_RULES.windupTicks,distanceRemaining:a.range,
     });
+    return true;
+  }
+  if(hero==='bloom'){
+    const radius=areaRadius(hero,key);
+    for(const unit of s.units){
+      if(!unit.alive||distance(unit,target)>radius)continue;
+      if(unit.team===u.team){
+        if(unit.kind==='hero'&&(key==='w'||key==='r'))
+          unit.hp=Math.min(unit.maxHp,unit.hp+(key==='w'?260:450));
+      }else if(key==='e'&&(unit.kind==='hero'||unit.kind==='minion'||unit.kind==='dummy')){
+        unit.slowUntilTick=Math.max(unit.slowUntilTick??0,s.tick+FROST_AREA_RULES.slowTicks);
+        unit.slowMultiplier=FROST_AREA_RULES.slowMultiplier;
+      }else if(key==='q'||key==='r')damage(s,u,unit,key==='q'?125:220,key);
+    }
+    const kind={q:'burst',w:'heal',e:'snare',r:'ultimate'}[key];
+    s.effects.push({x,z,radius,life:key==='r'?.9:.6,team:u.team,kind,hero,ability:key,sourceId:u.id});
     return true;
   }
   if(hero==='frost'&&key==='w'){
@@ -160,15 +188,18 @@ export function command(s:State,c:Command):void {
     if(s.talent===null&&s.teams[p.team].level>=2&&Number.isInteger(c.index)&&c.index>=0&&c.index<3){s.talent=c.index;if(c.index===2){p.maxHp*=1.25;p.hp=p.maxHp;}}return;
   }
   if(!p.alive)return;
+  if(c.type==='move'&&(!Number.isFinite(c.x)||!Number.isFinite(c.z)))return;
+  if(p.bloomStrike&&(c.type==='stop'||c.type==='move')){
+    delete p.bloomStrike;p.attackCooldown=0;
+  }
   if(c.type==='move'){
-    if(!Number.isFinite(c.x)||!Number.isFinite(c.z))return;
     delete p.playerOrder;
     p.dest={x:clamp(c.x,-35,35),z:clamp(c.z,-9,9)};p.target=null;
   }else if(c.type==='stop'){p.dest=null;p.target=null;p.playerOrder='hold';}
   else if(c.type==='attack'){
     const t=s.units.find(u=>u.id===c.id);if(t&&legalTarget(s,p,t)){p.target=t.id;p.dest=null;p.playerOrder='attack';}
   }else if(cast(s,p,c.key,c.x,c.z)){
-    if(c.key==='e'&&p.hero!=='guardian'){p.target=null;delete p.playerOrder;}
+    if(c.key==='e'&&(p.hero==='ranger'||p.hero==='frost')){p.target=null;delete p.playerOrder;}
     else if(p.playerOrder==='hold')delete p.playerOrder;
   }
 }
@@ -284,6 +315,16 @@ function tick(s:State){
     const player=u.id===s.playerId;
     const mobile=u.kind==='hero'||u.kind==='minion';
     if(!player&&mobile&&s.mode==='battle'&&s.time<PACING.firstWave)continue;
+    if(u.bloomStrike&&s.tick>=u.bloomStrike.readyTick){
+      const victim=s.units.find(v=>v.id===u.bloomStrike?.targetId);
+      delete u.bloomStrike;
+      if(victim&&legalTarget(s,u,victim)&&distance(u,victim)<=range(u)+.6){
+        damage(s,u,victim,stats.bloom.damage);
+        s.effects.push({x:victim.x,z:victim.z,radius:.5,life:.2,team:u.team,kind:'attack',
+          sourceId:u.id,origin:{x:u.x,z:u.z},hero:'bloom'});
+        if(s.winner!==null)break;
+      }
+    }
     if(player&&u.dest){moveToward(u,u.dest.x,u.dest.z,FIXED_DT);if(distance(u,u.dest)<.05){u.x=u.dest.x;u.z=u.dest.z;u.dest=null;}continue;}
     if(player&&u.playerOrder==='hold')continue;
     let t:Unit|undefined;
@@ -309,6 +350,14 @@ function tick(s:State){
         }
       }
       if(t.alive&&distance(u,t)<=r&&u.attackCooldown<=1e-8){
+        if(u.hero==='bloom'&&u.kind==='hero'){
+          const last=u.visualAction;
+          if(last?.kind==='cast'&&s.time-last.time<(last.ability==='r' ? .55 : .32))continue;
+          u.bloomStrike={targetId:t.id,readyTick:s.tick+BLOOM_STRIKE_TICKS};
+          u.visualAction={sequence:(last?.sequence??0)+1,kind:'attack',time:s.time,x:t.x,z:t.z};
+          u.attackCooldown=s.talent===1&&player ? .7 : 1;
+          continue;
+        }
         // Preserve a just-accepted cast when AI also attacks in the same render interval.
         if((u.visualAction?.kind!=='cast'||s.time-u.visualAction.time>.15)&&!s.pendingAreas.some(area=>area.sourceId===u.id))
           u.visualAction={sequence:(u.visualAction?.sequence??0)+1,kind:'attack',time:s.time,x:t.x,z:t.z};

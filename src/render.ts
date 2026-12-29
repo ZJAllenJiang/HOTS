@@ -13,7 +13,7 @@ import {QUALITY,graphicsPreset,type Quality} from './settings';
 import {HeroModels,type ModelInstance} from './model-assets';
 import type {CastAim, Projectile, Renderer, State, Unit, Hero} from './contracts';
 import {PROJECTILE_RULES} from './projectiles';
-import {moveSpeed,FROST_AREA_RULES,isProjectileCast} from './sim';
+import {BLOOM_STRIKE_TICKS,FIXED_DT,moveSpeed,FROST_AREA_RULES,isProjectileCast} from './sim';
 
 // Original, procedural arena art. All geometry is local to this prototype.
 export function createRenderer(container: HTMLElement,quality:Quality='balanced'): Renderer {
@@ -182,6 +182,34 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
     container.dataset.rangerAsset = 'fallback';
     console.warn('Grayharbor model unavailable. Using the built-in geometry.', error);
   });
+  let bloomStarted=false;
+  function requestBloom(hero:Hero){
+    if(hero!=='bloom'||bloomStarted)return;
+    bloomStarted=true;
+    void models.loadBloom().catch(error=>{bloomStarted=false;console.warn(error);});
+  }
+  // Battle-only fill and a narrow lavender rim to separate dark cloth from slate.
+  const bloomMaterials=new Map<THREE.MeshStandardMaterial,THREE.MeshStandardMaterial>();
+  function styleBloom(root:THREE.Group){
+    root.scale.multiplyScalar(1.23);
+    root.traverse(part=>{
+      if(!(part instanceof THREE.Mesh)||!(part.material instanceof THREE.MeshStandardMaterial))return;
+      const source=part.material;
+      let material=bloomMaterials.get(source);
+      if(!material){
+        material=source.clone();
+        material.color.multiplyScalar(1.18);
+        material.onBeforeCompile=shader=>{
+          shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+            float rim=pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),3.2);
+            outgoingLight+=diffuseColor.rgb*0.27+vec3(0.15,0.04,0.23)*rim;
+            #include <opaque_fragment>`);
+        };
+        bloomMaterials.set(source,material);
+      }
+      part.material=material;
+    });
+  }
   const laneMinions=createLaneMinionArt();
   function healthbar(u: Unit, root: THREE.Group, y: number, width: number) {
     const bar = new THREE.Group(); bar.position.y = y; root.add(bar); bar.renderOrder = 30;
@@ -208,6 +236,8 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       ring(root, 0xe6e3b0, u.hero === 'guardian' ? .87 : .69, .025, .085, .25);
       model = models.instantiate(u.hero);
       if (model) body.add(model.root);
+      else if(u.hero==='bloom')cyl(body,0xd078dd,0,1,0,.55,2);
+      if(u.hero==='bloom'&&model){styleBloom(model.root);barHeight=3.65;}
       if (u.hero === 'guardian') { barHeight = 2.95; barWidth = 1.9; }
       if (u.hero === 'frost') barHeight = 3.15;
     } else if (u.kind === 'minion') {
@@ -312,6 +342,7 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
     resize();
   }
   function showHero(hero: Hero, host: HTMLElement, dt: number, view?:import('./studio-controls').StudioView) {
+    requestBloom(hero);
     if ((hero === 'ranger' && container.dataset.rangerAsset === 'loading') || !showcase.select(hero, models)) {
       attach(container);
       return false;
@@ -323,6 +354,7 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
     return true;
   }
   function update(s: State, dt: number, aim?: CastAim, tickFraction=1) {
+    if(!bloomStarted&&s.units[0]?.hero==='bloom')requestBloom('bloom');
     if (surface !== container) {
       showcase.clear();
       attach(container);
@@ -368,12 +400,16 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       const action=u.visualAction;
       const newAction=action&&action.sequence!==v.actionSequence&&s.time-action.time<.3;
       let windup=0;
+      if(u.hero==='bloom'&&action&&!u.dest){
+        windup=action.kind==='attack'?BLOOM_STRIKE_TICKS*FIXED_DT:action.ability==='r' ? .43 : .27;
+      }
       if(action?.ability&&isProjectileCast(u.hero,action.ability))windup=PROJECTILE_RULES.windupTicks*.05;
       if(action?.ability==='w'&&u.hero==='frost')windup=FROST_AREA_RULES.telegraphSeconds;
       const releasing=!!action&&windup>0&&s.time-action.time<=windup+1e-8;
       if(newAction){
         const dx = action.x - u.x, dz = action.z - u.z;
-        if (Math.hypot(dx, dz) > .001) v.facing = Math.atan2(dx,dz);
+        if(u.hero==='bloom'&&u.dest)v.facing=Math.atan2(u.dest.x-u.x,u.dest.z-u.z);
+        else if (Math.hypot(dx, dz) > .001) v.facing = Math.atan2(dx,dz);
         if(!(action.ability==='e'&&u.hero==='ranger'&&reducedMotion.matches))v.model?.play(action.kind,action.ability);
         if (action.kind === 'attack') v.minion?.attack();
       }
@@ -384,7 +420,9 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       else if (!v.vault&&!releasing&&!newAction&&!moving&&target) v.facing = Math.atan2(target.x - u.x, target.z - u.z);
       const rotationDelta = Math.atan2(Math.sin(v.facing - v.body.rotation.y), Math.cos(v.facing - v.body.rotation.y));
       v.body.rotation.y += rotationDelta * smoothing(releasing?31:u===player?27:17,frame);
-      const running=(moving||!!u.dest)&&u.playerOrder!=='hold';
+      // Windup starts on the final approach tick, before locomotion's 60 ms grace expires.
+      const planted=u.hero==='bloom'&&!!u.bloomStrike&&!u.dest;
+      const running=!planted&&(moving||!!u.dest)&&u.playerOrder!=='hold';
       const lean=running&&v.model&&!reducedMotion.matches&&!v.vault?THREE.MathUtils.clamp(-rotationDelta*.06,-.095,.095):0;
       v.body.rotation.z += (lean-v.body.rotation.z)*smoothing(16,frame);
       const stationaryPlayer=u===player&&!u.dest&&u.playerOrder!=='attack';
@@ -402,7 +440,7 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       v.root.position.z += renderDz;
       const speed = frame > 0 ? Math.hypot(renderDx, renderDz) / frame : 0;
       v.speed += (speed - v.speed) * smoothing(20,frame);
-      if(v.model){v.model.update(running?'run':'idle',frame,gaitRate(v.speed));}
+      if(v.model){v.model.update(running?'run':'idle',frame,gaitRate(v.speed,u.hero==='bloom'?6.55:5.6));}
       else if (v.minion) {
         v.minion.update(v.speed,frame);
       }
@@ -453,6 +491,6 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       return { x: THREE.MathUtils.clamp(intersection.x, -36, 36), z: THREE.MathUtils.clamp(intersection.z, -8, 8) };
     },
     zoom(delta) { distance = THREE.MathUtils.clamp(distance + delta * .018, 28, 65); },
-    dispose() { disposed = true; tower?.dispose(); abilityAim.dispose(); projectileView.dispose(); combatFx.dispose(); damageNumbers.dispose(); laneMinions.dispose(); showcase.dispose(); visuals.forEach(v=>v.model?.dispose()); models.dispose(); observer.disconnect(); groundArt.dispose(); keyline.dispose(); brass.dispose(); leaves.dispose(); rocks.dispose(); geometries.forEach(g => g.dispose()); mats.forEach(m => m.dispose()); [hpBg, hpAlly, hpEnemy, manaMaterial, hitMaterial, slowMaterial].forEach(m => m.dispose()); renderer.dispose(); renderer.domElement.remove(); }
+    dispose() { disposed = true; tower?.dispose(); abilityAim.dispose(); projectileView.dispose(); combatFx.dispose(); damageNumbers.dispose(); laneMinions.dispose(); showcase.dispose(); visuals.forEach(v=>v.model?.dispose()); models.dispose(); bloomMaterials.forEach(m=>m.dispose()); observer.disconnect(); groundArt.dispose(); keyline.dispose(); brass.dispose(); leaves.dispose(); rocks.dispose(); geometries.forEach(g => g.dispose()); mats.forEach(m => m.dispose()); [hpBg, hpAlly, hpEnemy, manaMaterial, hitMaterial, slowMaterial].forEach(m => m.dispose()); renderer.dispose(); renderer.domElement.remove(); }
   };
 }

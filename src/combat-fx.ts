@@ -10,6 +10,7 @@ const LEGACY_ABILITIES: Partial<Record<string, Key>> = { shot: 'q', burst: 'w', 
 const PALETTE: Record<Hero, { color: number; highlight: number; shadow: number }> = {
   frost: { color: 0x66afff, highlight: 0xe8fcff, shadow: 0x21165e },
   ranger: { color: 0x3cf5cc, highlight: 0xfff2b8, shadow: 0x062e39 },
+  bloom: { color: 0xe98aff, highlight: 0xfff2dc, shadow: 0x531862 },
   guardian: { color: 0xffb950, highlight: 0xfff0be, shadow: 0x5c270c },
 };
 
@@ -83,6 +84,20 @@ function attack(root:THREE.Group, geo:Geometries, mats:Materials, effect:Effect)
   const reach=effect.minionAttack?Math.min(span,.95):Math.min(span,7);
   const spark=ground(root,geo.bloom,mats.highlight,1,.8);
   const cut=mesh(root,geo.streak,mats.team);
+  if(effect.hero==='bloom'){
+    const h=1.25;
+    cut.material=mats.color;
+    cut.position.y=h;
+    cut.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(dx,.7,dz).normalize());
+    spark.position.y=h;
+    return t=>{
+      const fade=1-t;
+      mats.color.opacity=fade;
+      mats.highlight.opacity=fade;
+      spark.scale.setScalar(.52+t*.7);
+      cut.scale.set(.32*fade,Math.max(0,reach-1)*.5*fade,.32*fade);
+    };
+  }
   cut.position.y=.8;
   cut.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(dx,.22,dz).normalize());
   return t=>{
@@ -217,7 +232,7 @@ function area(root:THREE.Group, geo:Geometries, mats:Materials, hero:Hero, radiu
 }
 
 function utility(root:THREE.Group, geo:Geometries, mats:Materials, effect:Effect, hero:Hero, radius:number):Animate {
-  const heal=hero==='guardian';
+  const heal=hero==='guardian'||(hero==='bloom'&&effect.kind==='heal');
   const rim=ground(root,heal?geo.edge:geo.wave,mats.team,radius,.04);
   const spiral=ground(root,geo.currents,mats.color,radius,.06);
   const dust=mesh(root,heal?geo.healing:geo.dust,mats.highlight);
@@ -319,6 +334,10 @@ export class CombatFx {
     let animate: Animate;
     if (effect.kind === 'telegraph') {
       animate = telegraph(root, this.geometries, mats, radius);
+    } else if(hero==='bloom'&&ability==='w'){
+      animate=utility(root,this.geometries,mats,effect,hero,radius);
+    } else if(hero==='bloom'&&ability==='q'){
+      animate=area(root,this.geometries,mats,hero,radius,false);
     } else switch (ability) {
       case 'q': animate = impact(root, this.geometries, mats, effect, hero, radius); break;
       case 'e': animate = utility(root, this.geometries, mats, effect, hero, radius); break;

@@ -77,3 +77,23 @@ it('keeps the stride in phase through an upper body action and pause',()=>{
  expect(clips.cast.tracks).toHaveLength(2);
  animation.dispose();
 });
+
+it('keeps planted hip rotation and lets running legs continue under a Moonbloom cast',()=>{
+  const root=new THREE.Group(),hips=new THREE.Group(),arm=new THREE.Group();
+  hips.name='mixamorigHips';arm.name='mixamorigRightArm';root.add(hips,arm);
+  const make=(name:string,hip:number,hand:number)=>new THREE.AnimationClip(name,1,[
+    new THREE.NumberKeyframeTrack('mixamorigHips.rotation[y]',[0,1],[0,hip]),
+    new THREE.NumberKeyframeTrack('mixamorigRightArm.rotation[y]',[0,1],[0,hand])
+  ]);
+  const anim=new ModelAnimation(root,{idle:make('idle',0,0),run:make('run',1,0)},'bloom');
+  const cast=make('nova',2,3);
+  anim.update('idle',0);anim.play('cast',cast);anim.update('idle',.2);
+  expect(hips.rotation.y).toBeCloseTo(.4);
+  anim.update('run',.2);anim.update('run',.15);
+  expect(hips.rotation.y).toBeCloseTo(.35);
+  expect(arm.rotation.y).toBeCloseTo(1.65);
+  anim.play('cast',cast);anim.update('run',.2);
+  expect(hips.rotation.y).toBeCloseTo(.55);
+  expect(arm.rotation.y).toBeCloseTo(.6);
+  anim.dispose();
+});
