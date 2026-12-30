@@ -42,7 +42,7 @@ export const TALENTS = [
 ] as const;
 
 export const PACING = Object.freeze({ firstWave: 12, waveInterval: 30, minionSpeed: 1.8,
-  minionHealth: 620, minionDamage: 14, minionHeroDamage: 8, minionAttackInterval: 1.65,
+  minionHealth: 320, minionDamage: 8, minionHeroDamage: 6, minionAttackInterval: 1.65,
   minionRange: 2.4, minionAggro: 8,
   towerHealth: 12000, coreHealth: 18000, aiCastInterval: 1.6 });
 export const FIXED_DT=.05;

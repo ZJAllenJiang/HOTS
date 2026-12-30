@@ -7,11 +7,49 @@ import {mkdir,readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 
 // Original files and derivatives stay outside git. See OpenGame GCD LICENSE.md.
-const url='https://characters.opengame.io/p/sylvara-lunamoth/animated.76e55ceac7ff451b.532483b7f8a8a54c.glb?via=api';
-const bytes=process.argv[2]?await readFile(process.argv[2]):new Uint8Array(await (await fetch(url)).arrayBuffer());
-if(createHash('sha256').update(bytes).digest('hex')!=='7110e4fb7d5f1e36ca4cdb689514df43fcf9d7a166ccfdcbd5b62d7bbcd51cec')throw Error('Unexpected Sylvara GLB revision');
+const roster={
+  "ranger": {
+    "url": "https://characters.opengame.io/p/astral-phoenix-knight-iridia/animated.caea216b89989997.532483b7f8a8a54c.glb?via=api",
+    "hash": "ab9350515883cfd4d837ea70502887e9859fe7b694c687dd82b83f42e7245fe1",
+    "clips": [
+      "rifle_aim_idle",
+      "rifle_sprint",
+      "firing_rifle",
+      "crouch_fire_rifle",
+      "magic_1h_sweep"
+    ]
+  },
+  "frost": {
+    "url": "https://characters.opengame.io/p/valkyra-froststride/animated.4bd746cb65fb9414.532483b7f8a8a54c.glb?via=api",
+    "hash": "0a54c4c8d327f96af62761320c85d1148c249f6c56fa97d6e33851824b97ff42",
+    "clips": [
+      "magic_idle",
+      "standard_run",
+      "magic_1h_forward",
+      "magic_1h_sweep",
+      "magic_2h_blast"
+    ]
+  },
+  "guardian": {
+    "url": "https://characters.opengame.io/p/halvard-skjold/animated.e815262c17b70771.532483b7f8a8a54c.glb?via=api",
+    "hash": "ac38aaaa20aa8c4928a49e9c05bb880257a9abe14f6c3612677cce38e2570ead",
+    "clips": [
+      "sword_and_shield_idle",
+      "sword_and_shield_run",
+      "sword_and_shield_attack",
+      "sword_and_shield_block",
+      "sword_and_shield_power_up"
+    ]
+  }
+};
+const slot=process.argv[3]??'bloom';
+const spec=roster[slot];
+if(!spec&&slot!=='bloom')throw Error('Unknown hero');
+const url=spec?.url??'https://characters.opengame.io/p/sylvara-lunamoth/animated.76e55ceac7ff451b.532483b7f8a8a54c.glb?via=api';
+const bytes=process.argv[2]&&process.argv[2]!=='-'?await readFile(process.argv[2]):new Uint8Array(await (await fetch(url)).arrayBuffer());
+if(createHash('sha256').update(bytes).digest('hex')!==(spec?.hash??'7110e4fb7d5f1e36ca4cdb689514df43fcf9d7a166ccfdcbd5b62d7bbcd51cec'))throw Error('Unexpected hero GLB revision');
 const io=new NodeIO(), doc=await io.readBinary(bytes);
-const clips=new Map([['magic_idle',['idle',0]],['standard_run',['run',0]],['magic_1h_forward',['attack',.77]],['magic_heal',['cast',.94]],['magic_2h_blast',['nova',1.18]]]);
+const clips=spec?new Map(spec.clips.map((clip,i)=>[clip,[['idle','run','attack','cast','nova'][i],[0,0,.64,.7,1][i]]])):new Map([['magic_idle',['idle',0]],['standard_run',['run',0]],['magic_1h_forward',['attack',.77]],['magic_heal',['cast',.94]],['magic_2h_blast',['nova',1.18]]]);
 for(const a of doc.getRoot().listAnimations()){
   const spec=clips.get(a.getName());
   if(!spec){a.listChannels().forEach(c=>c.dispose());a.listSamplers().forEach(s=>s.dispose());a.dispose();continue;}
@@ -29,8 +67,8 @@ for(const a of doc.getRoot().listAnimations()){
   }
 }
 await MeshoptSimplifier.ready;
-await doc.transform(prune(),weld(),simplify({simplifier:MeshoptSimplifier,ratio:.19,error:.015}),textureCompress({encoder:sharp,targetFormat:'jpeg',resize:[1024,1024],quality:90}),prune());
-const dir=fileURLToPath(new URL('../../public/models/moonbloom/',import.meta.url));
+await doc.transform(prune(),weld(),simplify({simplifier:MeshoptSimplifier,ratio:spec ? .115 : .19,error:spec ? .04 : .015}),textureCompress({encoder:sharp,targetFormat:'jpeg',resize:[1024,1024],quality:90}),prune());
+const dir=fileURLToPath(new URL('../../public/models/moonbloom/'+(spec?slot+'/':''),import.meta.url));
 await mkdir(dir,{recursive:true});
-await io.write(dir+'sylvara.glb',doc);
+await io.write(dir+(spec?'hero.glb':'sylvara.glb'),doc);
 console.log('triangles',doc.getRoot().listMeshes().flatMap(m=>m.listPrimitives()).reduce((n,p)=>n+p.getIndices().getCount()/3,0));

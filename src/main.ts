@@ -76,17 +76,17 @@ game.addEventListener('pointermove',e=>{
 for(const type of ['pointerup','pointercancel','blur'])window.addEventListener(type,stopSteering,{signal});
 game.addEventListener('pointerleave',()=>{stopSteering();pointerOnField=false;},{signal});
 game.addEventListener('pointerdown',e=>{
- if(!active()||!renderer||![0,2].includes(e.button))return;
+ if(!active()||!renderer||!isMoveClick(e.button))return;
  stopSteering();e.preventDefault();pointer={x:e.clientX,y:e.clientY};pointerOnField=true;
  const aim=renderer.pick(pointer.x,pointer.y);
- if(armed&&e.button===0&&!e.ctrlKey){
+ if(armed&&e.button===0){
    if(castAt(armed,aim))armed=null;
    return;
  }
  armed=null;
  const enemy=state.units.filter(u=>u.team===1&&u.alive&&Math.hypot(u.x-aim.x,u.z-aim.z)<1.5).sort((a,b)=>Math.hypot(a.x-aim.x,a.z-aim.z)-Math.hypot(b.x-aim.x,b.z-aim.z))[0];
  if(enemy)command(state,{type:'attack',id:enemy.id});
- else if(isMoveClick(e.button,e.ctrlKey,e.pointerType,settings.controls)){
+ else{
    if(e.pointerType==='mouse')steeringPointer={id:e.pointerId,buttons:e.button===2?2:1};
    command(state,{type:'move',...aim});
  }

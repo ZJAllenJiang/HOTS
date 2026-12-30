@@ -1,8 +1,8 @@
 import {describe,expect,it} from 'vitest';
 import {command,createGame,PACING,step} from '../src/sim';
 
-function encounter(){
-  const state=createGame('battle','ranger');
+function encounter(hero:'ranger'|'guardian'|'frost'|'bloom'='ranger'){
+  const state=createGame('battle',hero);
   step(state,PACING.firstWave);
   const player=state.units.find(u=>u.id===state.playerId)!;
   const soldier=state.units.find(u=>u.kind==='minion'&&u.team===1)!;
@@ -16,13 +16,25 @@ function encounter(){
 }
 
 describe('autonomous lane soldiers',()=>{
+  it.each(['ranger','guardian','frost','bloom'] as const)('gives %s a clear level-one advantage over a soldier',hero=>{
+    const {state,player,soldier}=encounter(hero);
+    player.attackCooldown=0;
+    step(state,.65);
+    const hit=soldier.maxHp-soldier.hp;
+    expect(player.maxHp).toBeGreaterThanOrEqual(5*soldier.maxHp);
+    expect(hit).toBeGreaterThan(PACING.minionDamage);
+    expect(Math.ceil(soldier.maxHp/hit)).toBeGreaterThanOrEqual(4);
+    expect(Math.ceil(soldier.maxHp/hit)).toBeLessThanOrEqual(6);
+    expect(state.damageEvents.find(event=>event.targetId===player.id)?.amount).toBe(6);
+  });
+
   it.each([1,20])('keeps hero damage small at team level %i and waits the full cooldown',level=>{
     const {state,player,soldier}=encounter();
     state.teams[soldier.team].level=level;
     step(state,.05);
     expect(soldier.target).toBe(player.id);
-    expect(player.hp).toBe(player.maxHp-8);
-    expect(state.damageEvents[0]).toMatchObject({targetId:player.id,amount:8,incoming:true});
+    expect(player.hp).toBe(player.maxHp-6);
+    expect(state.damageEvents[0]).toMatchObject({targetId:player.id,amount:6,incoming:true});
     expect(state.effects[0]).toMatchObject({kind:'attack',sourceId:soldier.id,minionAttack:true,
       origin:{x:0,z:0},x:player.x,z:player.z});
     expect(state.effects[0].hero).toBeUndefined();
@@ -30,7 +42,7 @@ describe('autonomous lane soldiers',()=>{
     expect(soldier.visualAction?.sequence).toBe(1);
     step(state,.05);
     expect(soldier.visualAction?.sequence).toBe(2);
-    expect(state.damageEvents[0].amount).toBe(8);
+    expect(state.damageEvents[0].amount).toBe(6);
   });
 
   it('engages a nearby soldier before a closer hero and reacquires after death without resetting cooldown',()=>{
@@ -46,7 +58,7 @@ describe('autonomous lane soldiers',()=>{
     expect(soldier.target).toBe(player.id);
     expect(player.hp).toBe(player.maxHp);
     step(state,PACING.minionAttackInterval-.05);
-    expect(player.hp).toBe(player.maxHp-8);
+    expect(player.hp).toBe(player.maxHp-6);
   });
 
   it('closes into reach without hitting from afar, then drops a fleeing target and marches forward',()=>{
@@ -57,7 +69,7 @@ describe('autonomous lane soldiers',()=>{
     expect(soldier.x).toBeGreaterThan(0);
     expect(player.hp).toBe(player.maxHp);
     step(state,.1);
-    expect(player.hp).toBe(player.maxHp-8);
+    expect(player.hp).toBe(player.maxHp-6);
     const x=soldier.x;
     // Isolate the soldier's leash from player actions.
     command(state,{type:'stop'});

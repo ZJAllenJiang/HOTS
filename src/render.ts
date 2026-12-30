@@ -176,12 +176,16 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
     for(const [id,v] of visuals)if(v.hero===hero&&(v.kind==='hero'||v.kind==='dummy')){v.model?.dispose();scene.remove(v.root);visuals.delete(id);}
   });
   container.dataset.rangerAsset = 'loading';
-  void models.loadRanger().then(loaded => {
+  void models.loadRoster('ranger').then(loaded => {
     container.dataset.rangerAsset = loaded ? 'bundled' : 'fallback';
   }).catch(error => {
     container.dataset.rangerAsset = 'fallback';
     console.warn('Grayharbor model unavailable. Using the built-in geometry.', error);
   });
+  const waiting=new Set<Hero>(['guardian','frost']);
+  for(const hero of ['guardian','frost'] as const){
+    void models.loadRoster(hero).catch(error=>console.warn(error)).finally(()=>waiting.delete(hero));
+  }
   let bloomStarted=false;
   function requestBloom(hero:Hero){
     if(hero!=='bloom'||bloomStarted)return;
@@ -238,8 +242,8 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       if (model) body.add(model.root);
       else if(u.hero==='bloom')cyl(body,0xd078dd,0,1,0,.55,2);
       if(u.hero==='bloom'&&model){styleBloom(model.root);barHeight=3.65;}
-      if (u.hero === 'guardian') { barHeight = 2.95; barWidth = 1.9; }
-      if (u.hero === 'frost') barHeight = 3.15;
+      if (u.hero === 'guardian') { barHeight = 3.95; barWidth = 1.9; }
+      if (u.hero === 'frost'||u.hero==='ranger') barHeight = 3.65;
     } else if (u.kind === 'minion') {
       minion=laneMinions.instantiate(u.team,u.id);
       body.add(minion.root);
@@ -343,7 +347,7 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
   }
   function showHero(hero: Hero, host: HTMLElement, dt: number, view?:import('./studio-controls').StudioView) {
     requestBloom(hero);
-    if ((hero === 'ranger' && container.dataset.rangerAsset === 'loading') || !showcase.select(hero, models)) {
+    if (waiting.has(hero)||(hero === 'ranger' && container.dataset.rangerAsset === 'loading') || !showcase.select(hero, models)) {
       attach(container);
       return false;
     }

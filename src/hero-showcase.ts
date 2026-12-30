@@ -64,7 +64,7 @@ export class HeroShowcase {
   update(dt: number, reducedMotion: boolean, view?:import('./studio-controls').StudioView) {
     if (!reducedMotion) this.elapsed += dt;
     this.model?.update('idle', reducedMotion ? 0 : dt);
-    const azimuth = view?.yaw ?? (this.hero==='bloom'?-.42:.35 + (reducedMotion ? 0 : Math.sin(this.elapsed * .55) * .14));
+    const azimuth = view?.yaw ?? (this.hero==='bloom'?-.42:this.hero==='ranger'?-.63:this.hero==='guardian'?-.36:.35 + (reducedMotion ? 0 : Math.sin(this.elapsed * .55) * .14));
     const close = view?.close;
     const span = close ? Math.max(this.height*.60, 1.14/this.camera.aspect)
                        : Math.max(this.height*1.15, this.width*1.14/this.camera.aspect);

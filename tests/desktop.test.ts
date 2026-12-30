@@ -3,10 +3,10 @@ import {isMoveClick,wheelPixels,FrameBudget,graphicsPreset,QUALITY} from '../src
 import {inspectGLB} from '../src/model-validation';
 function glb(doc:object){const json=new TextEncoder().encode(JSON.stringify(doc));const length=Math.ceil(json.length/4)*4;const buffer=new ArrayBuffer(20+length);const v=new DataView(buffer);[0x46546c67,2,buffer.byteLength,length,0x4e4f534a].forEach((n,i)=>v.setUint32(i*4,n,true));new Uint8Array(buffer,20).fill(32);new Uint8Array(buffer,20,json.length).set(json);return buffer;}
 describe('desktop and self-contained model inputs',()=>{
- it('supports right click, Mac control click and one-button trackpad without changing mouse selection',()=>{
-  expect(isMoveClick(0,false,'mouse','mouse')).toBe(false);expect(isMoveClick(2,false,'mouse','mouse')).toBe(true);
-  expect(isMoveClick(0,true,'mouse','mouse')).toBe(true);expect(isMoveClick(0,false,'mouse','trackpad')).toBe(true);
-  expect(isMoveClick(1,true,'mouse','trackpad')).toBe(false);
+ it('accepts either primary or secondary button without modifiers',()=>{
+  expect(isMoveClick(0)).toBe(true);
+  expect(isMoveClick(2)).toBe(true);
+  expect(isMoveClick(1)).toBe(false);
  });
  it('normalizes wheel units and caps high-resolution gesture spikes',()=>{
   expect(wheelPixels(3,1)).toBe(48);expect(wheelPixels(.5,0)).toBe(.5);expect(wheelPixels(5000,0)).toBe(100);expect(wheelPixels(-1,2)).toBe(-100);

@@ -7,10 +7,11 @@ import {ModelAnimation,type Motion} from './model-animation';
 import {createPrismWardenArt} from './prism-warden';
 import {createRangerArt} from './ranger-art';
 import {createGuardianArt} from './guardian-art';
-import {moonbloom,PATHFINDER_ART} from './pathfinder-art';
+import {equip} from './hero-gear';
+import {lineup,moonbloom,PATHFINDER_ART} from './pathfinder-art';
 
 export type {Motion} from './model-animation';
-interface Template {gltf:GLTF;clips:Partial<Record<Motion,THREE.AnimationClip>>;height:number;bundledRanger:boolean}
+interface Template {gltf:GLTF;clips:Partial<Record<Motion,THREE.AnimationClip>>;height:number;bundledRanger:boolean;roster:boolean}
 export interface ModelInstance {root:THREE.Group;projectileAnchor?:THREE.Object3D;update(motion:'idle'|'run',dt:number,rate?:number):void;play(motion:'attack'|'cast',ability?:Key):void;dispose():void}
 export class HeroModels {
   private templates=new Map<Hero,Template>();
@@ -27,6 +28,16 @@ export class HeroModels {
     const data=await response.arrayBuffer();
     if(!this.dead&&!this.generations.has('bloom'))await this.import('bloom',data);
   }
+  async loadRoster(hero:'ranger'|'guardian'|'frost'){
+    const asset=lineup[hero];
+    if(!asset)return hero==='ranger'?this.loadRanger():false;
+    const response=await fetch(asset.model);
+    if(!response.ok)throw Error('Missing hero '+hero);
+    const data=await response.arrayBuffer();
+    if(this.dead||this.generations.has(hero))return false;
+    await this.import(hero,data,hero==='ranger',true);
+    return true;
+  }
   async loadRanger() {
     if (this.dead || this.generations.has('ranger')) return false;
     const response = await fetch(PATHFINDER_ART.model);
@@ -36,7 +47,7 @@ export class HeroModels {
     await this.import('ranger',data,true);
     return true;
   }
-  async import(hero:Hero,data:ArrayBuffer,bundledRanger=false){
+  async import(hero:Hero,data:ArrayBuffer,bundledRanger=false,roster=false){
     const report=inspectGLB(data);
     const generation=(this.generations.get(hero)??0)+1;this.generations.set(hero,generation);
     const gltf=await new GLTFLoader().parseAsync(data,'');
@@ -49,7 +60,7 @@ export class HeroModels {
       const clip=gltf.animations.find(c=>pattern.test(c.name));if(clip)clips[motion as Motion]=clip;
     }
     const previous=this.templates.get(hero);
-    this.templates.set(hero,{gltf,clips,height:hero==='guardian'?2.3:2.6,bundledRanger});
+    this.templates.set(hero,{gltf,clips,height:roster?(hero==='guardian'?3.28:3.05):hero==='guardian'?2.3:2.6,bundledRanger,roster});
     // Remove old instances before releasing the shared geometry and textures.
     this.changed(hero);if(previous)disposeGLTF(previous.gltf);
     const missing=(['idle','run','attack'] as Motion[]).filter(key=>!clips[key]);
@@ -71,7 +82,8 @@ export class HeroModels {
     root.add(grounded);grounded.add(scene);grounded.position.y=-box.min.y;root.scale.setScalar(scale);
     // Preserve the authored X/Z pivot: a staff or cape must not shift the actor's center.
     scene.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=true;o.receiveShadow=true;}});
-    const bloom=hero==='bloom'&&!!scene.getObjectByName('mixamorigHips');
+    const gear=t.roster?equip(hero,scene):undefined;
+    const bloom=(hero==='bloom'||t.roster)&&!!scene.getObjectByName('mixamorigHips');
     const animation=new ModelAnimation(scene,t.clips,bloom?'bloom':t.bundledRanger);
     // Keep the hand thrust near 250 ms. Only retime per-instance copies.
     const gesture=(name:string,seconds:number)=>{
@@ -83,7 +95,7 @@ export class HeroModels {
       }
       return clip;
     };
-    const gestures=bloom?{attack:gesture('attack',.60),q:gesture('attack',.46),
+    const gestures=t.roster?{attack:gesture('attack',.65),q:gesture('attack',.56),w:gesture('cast',.75),e:gesture('cast',.62),r:gesture('nova',1.02)}:bloom?{attack:gesture('attack',.60),q:gesture('attack',.46),
       w:gesture('cast',.72),e:gesture('cast',.5),r:gesture('nova',.93)}:undefined;
     const projectileAnchor=scene.getObjectByName('projectile_origin');
     const rollPivot=new THREE.Group();
@@ -93,7 +105,8 @@ export class HeroModels {
     }
     let rollAge=Infinity;
     return {root,projectileAnchor,update(motion,dt,rate){
-      animation.update(motion,dt,rate);
+      animation.update(motion,dt,t.roster&&hero==='ranger'?(rate??1)*.78:rate);
+      gear?.update(dt);
       if(t.bundledRanger){
         rollAge+=Math.max(0,dt);
         const phase=Math.min(1,rollAge/.32);
@@ -104,7 +117,7 @@ export class HeroModels {
       if(t.bundledRanger&&ability==='e'){rollAge=0;return;}
       animation.play(motion,gestures?.[ability??'attack']);
     },
-      dispose(){animation.dispose();scene.traverse(o=>{if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});root.removeFromParent();}};
+      dispose(){gear?.dispose();animation.dispose();scene.traverse(o=>{if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});root.removeFromParent();}};
   }
   dispose(){this.dead=true;this.templates.forEach(t=>disposeGLTF(t.gltf));this.templates.clear();Object.values(this.originals).forEach(art=>art.dispose());}
 }
