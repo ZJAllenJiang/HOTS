@@ -9,6 +9,7 @@ export class HeroShowcase {
   private model: ModelInstance | null = null;
   private hero?: Hero;
   private elapsed = 0;
+  private saluted=false;
   private readonly center = new THREE.Vector3();
   private height = 2.6;
   private width = 2.6;
@@ -63,17 +64,28 @@ export class HeroShowcase {
 
   update(dt: number, reducedMotion: boolean, view?:import('./studio-controls').StudioView) {
     if (!reducedMotion) this.elapsed += dt;
+    if(view?.intro===undefined)this.saluted=false;
+    else if(!this.saluted&&!reducedMotion&&view.intro>=.32&&view.intro<.73){
+      this.saluted=true;
+      const pose=this.hero==='spark'||this.hero==='lynx'||this.hero==='guardian'?'w':this.hero==='bull'||this.hero==='ember'?'q':'r';
+      this.model?.play('cast',pose);
+    }
     this.model?.update('idle', reducedMotion ? 0 : dt);
-    const azimuth = view?.yaw ?? (this.hero==='bloom'?-.42:this.hero==='ranger'?-.63:this.hero==='guardian'?-.36:.35 + (reducedMotion ? 0 : Math.sin(this.elapsed * .55) * .14));
+    const t=view?.intro;
+    const sweep=t===undefined||reducedMotion?1:1-Math.pow(1-Math.min(1,t*1.35),3);
+    const azimuth = view?.yaw ?? (this.hero==='bloom'?-.42:this.hero==='ranger'||this.hero==='spark'?-.63:this.hero==='guardian'?-.36:this.hero==='ember'?-.18:this.hero==='oak'?-.26:.35 + (reducedMotion ? 0 : Math.sin(this.elapsed * .55) * .14));
     const close = view?.close;
     const span = close ? Math.max(this.height*.60, 1.14/this.camera.aspect)
                        : Math.max(this.height*1.15, this.width*1.14/this.camera.aspect);
     const x = close ? 0 : this.center.x, y = close ? this.height*.76 : this.center.y;
     const z = close ? 0 : this.center.z;
-    const radius = span / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
-    this.camera.position.set(x + Math.sin(azimuth) * radius,
-      y + radius * (close ? .045 : .06), z + Math.cos(azimuth) * radius);
-    this.camera.lookAt(x,y,z);
+    const focus=t===undefined?1:.63+.47*sweep;
+    const radius = span*focus / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
+    const angle=azimuth+(1-sweep)*(azimuth>0?.69:-.69);
+    const elevation=y+(1-sweep)*this.height*.19;
+    this.camera.position.set(x+Math.sin(angle)*radius,
+      elevation+radius*(t!==undefined?-.065:close?.045:.06),z+Math.cos(angle)*radius);
+    this.camera.lookAt(x,elevation,z);
     return azimuth;
   }
 
@@ -85,7 +97,7 @@ export class HeroShowcase {
     this.model?.dispose();
     this.model = null;
     this.hero = undefined;
-    this.elapsed = 0;
+    this.elapsed = 0;this.saluted=false;
     this.ground.visible=false;
   }
 

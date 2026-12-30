@@ -1,3 +1,4 @@
+import {spell} from './tide';
 import {createHarborGround} from './harbor-ground';
 import {CombatFx} from './combat-fx';
 import {AbilityAim} from './ability-aim';
@@ -147,7 +148,7 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
   geometries.push(...batchStaticArena(scene, arenaMeshes));
   arenaMeshes.length = 0;
 
-  interface Visual { vault?:{x:number;z:number;age:number}; positionEpoch?:number; wasAlive:boolean; speed:number; locomotion:Locomotion; actionSequence?:number; model?:ModelInstance; minion?:ReturnType<ReturnType<typeof createLaneMinionArt>['instantiate']>; root: THREE.Group; body: THREE.Group; bar: THREE.Group; health: THREE.Mesh; hit:THREE.Mesh; slow?:THREE.Mesh; mana?: THREE.Mesh; glow?: THREE.Object3D; facing: number; kind: string; hero: Hero; }
+  interface Visual { vault?:{x:number;z:number;age:number;duration:number}; positionEpoch?:number; wasAlive:boolean; speed:number; locomotion:Locomotion; actionSequence?:number; model?:ModelInstance; minion?:ReturnType<ReturnType<typeof createLaneMinionArt>['instantiate']>; root: THREE.Group; body: THREE.Group; bar: THREE.Group; health: THREE.Mesh; hit:THREE.Mesh; slow?:THREE.Mesh; mana?: THREE.Mesh; glow?: THREE.Object3D; facing: number; kind: string; hero: Hero; }
   const visuals = new Map<number, Visual>();
   let tower: Awaited<ReturnType<typeof loadArenaTower>> | undefined;
   let disposed = false;
@@ -175,22 +176,30 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
     showcase.invalidate(hero);
     for(const [id,v] of visuals)if(v.hero===hero&&(v.kind==='hero'||v.kind==='dummy')){v.model?.dispose();scene.remove(v.root);visuals.delete(id);}
   });
-  container.dataset.rangerAsset = 'loading';
-  void models.loadRoster('ranger').then(loaded => {
-    container.dataset.rangerAsset = loaded ? 'bundled' : 'fallback';
-  }).catch(error => {
-    container.dataset.rangerAsset = 'fallback';
-    console.warn('Grayharbor model unavailable. Using the built-in geometry.', error);
-  });
-  const waiting=new Set<Hero>(['guardian','frost']);
-  for(const hero of ['guardian','frost'] as const){
-    void models.loadRoster(hero).catch(error=>console.warn(error)).finally(()=>waiting.delete(hero));
+  const jobs=new Map<Hero,Promise<void>>();
+  const ready=new Set<Hero>();
+  function load(hero:Hero){
+    const active=jobs.get(hero);
+    if(active)return active;
+    if(hero==='ranger')container.dataset.rangerAsset='loading';
+    const job=(hero==='bloom'?models.loadBloom():models.loadRoster(hero)).then(loaded=>{
+      if(hero==='ranger')container.dataset.rangerAsset=loaded?'bundled':'fallback';
+      ready.add(hero);
+    });
+    jobs.set(hero,job);
+    return job;
   }
-  let bloomStarted=false;
-  function requestBloom(hero:Hero){
-    if(hero!=='bloom'||bloomStarted)return;
-    bloomStarted=true;
-    void models.loadBloom().catch(error=>{bloomStarted=false;console.warn(error);});
+  async function prepare(heroes:Hero[],notify:(n:number)=>void){
+    const queue=[...new Set(heroes)];
+    let n=0;
+    async function worker(){
+      while(queue.length){
+        const hero=queue.shift()!;
+        try{await load(hero);}catch(error){jobs.delete(hero);throw error;}
+        notify(++n);
+      }
+    }
+    await Promise.all([worker(),worker(),worker()]);
   }
   // Battle-only fill and a narrow lavender rim to separate dark cloth from slate.
   const bloomMaterials=new Map<THREE.MeshStandardMaterial,THREE.MeshStandardMaterial>();
@@ -234,7 +243,7 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
     let minion: Visual['minion'];
     let glow: THREE.Object3D | undefined;
     let model: ModelInstance | null = null;
-    let barHeight = 2.8, barWidth = 1.65;
+    let barHeight = u.hero==='bull'||u.hero==='oak'?4.12:u.hero==='spark'?3.13:3.65, barWidth = 1.65;
     if (u.kind === 'hero' || u.kind === 'dummy') {
       ring(root, tc, u.hero === 'guardian' ? .98 : .8, .094, .046, .8);
       ring(root, 0xe6e3b0, u.hero === 'guardian' ? .87 : .69, .025, .085, .25);
@@ -346,8 +355,8 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
     resize();
   }
   function showHero(hero: Hero, host: HTMLElement, dt: number, view?:import('./studio-controls').StudioView) {
-    requestBloom(hero);
-    if (waiting.has(hero)||(hero === 'ranger' && container.dataset.rangerAsset === 'loading') || !showcase.select(hero, models)) {
+    if(!jobs.has(hero))void load(hero).catch(error=>console.warn('Hero asset unavailable',hero,error));
+    if (!ready.has(hero) || !showcase.select(hero, models)) {
       attach(container);
       return false;
     }
@@ -358,7 +367,7 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
     return true;
   }
   function update(s: State, dt: number, aim?: CastAim, tickFraction=1) {
-    if(!bloomStarted&&s.units[0]?.hero==='bloom')requestBloom('bloom');
+
     if (surface !== container) {
       showcase.clear();
       attach(container);
@@ -389,8 +398,10 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       v.wasAlive = u.alive;
       if (!u.alive) {v.actionSequence=u.visualAction?.sequence;continue;}
       if (v.positionEpoch !== u.positionEpoch) {
-        if(u.hero==='ranger'&&u.visualAction?.ability==='e'&&!reducedMotion.matches){
-          v.vault={x:v.root.position.x,z:v.root.position.z,age:0};
+        const ability=u.visualAction?.ability;
+        const dash=ability&&spell(u.hero,ability)?.advance;
+        if(ability&&((u.hero==='ranger'&&ability==='e')||dash)&&!reducedMotion.matches&&s.time-u.visualAction!.time<.3){
+          v.vault={x:v.root.position.x,z:v.root.position.z,age:0,duration:u.hero==='lynx'?.16:u.hero==='spark'?.23:.32};
           v.facing=Math.atan2(u.x-v.vault.x,u.z-v.vault.z);
           v.body.rotation.y=v.facing;
         }else{v.vault=undefined;v.root.position.set(u.x, 0, u.z);}
@@ -426,7 +437,7 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       v.body.rotation.y += rotationDelta * smoothing(releasing?31:u===player?27:17,frame);
       // Windup starts on the final approach tick, before locomotion's 60 ms grace expires.
       const planted=u.hero==='bloom'&&!!u.bloomStrike&&!u.dest;
-      const running=!planted&&(moving||!!u.dest)&&u.playerOrder!=='hold';
+      const running=u.slowMultiplier!==0&&!planted&&(moving||!!u.dest)&&u.playerOrder!=='hold';
       const lean=running&&v.model&&!reducedMotion.matches&&!v.vault?THREE.MathUtils.clamp(-rotationDelta*.06,-.095,.095):0;
       v.body.rotation.z += (lean-v.body.rotation.z)*smoothing(16,frame);
       const stationaryPlayer=u===player&&!u.dest&&u.playerOrder!=='attack';
@@ -435,7 +446,7 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       let renderDz = frame>0?pos.z-v.root.position.z:0;
       if(v.vault&&frame>0){
         v.vault.age+=frame;
-        const t=Math.min(1,v.vault.age/.32), eased=t*(2-t);
+        const t=Math.min(1,v.vault.age/v.vault.duration), eased=t*(2-t);
         renderDx=v.vault.x+(u.x-v.vault.x)*eased-v.root.position.x;
         renderDz=v.vault.z+(u.z-v.vault.z)*eased-v.root.position.z;
         if(t===1)v.vault=undefined;
@@ -482,7 +493,7 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
   }
   return {
     update,
-    showHero,
+    showHero,prepare,
     importModel(hero,data){return models.import(hero,data);},
     setQuality(value,level=0){
       const preset=graphicsPreset(value,level);renderer.setPixelRatio(Math.min(window.devicePixelRatio,preset.pixelRatio));
