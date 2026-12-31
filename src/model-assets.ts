@@ -12,7 +12,7 @@ import {lineup,moonbloom,PATHFINDER_ART} from './pathfinder-art';
 
 export type {Motion} from './model-animation';
 interface Template {gltf:GLTF;clips:Partial<Record<Motion,THREE.AnimationClip>>;height:number;bundledRanger:boolean;roster:boolean}
-export interface ModelInstance {root:THREE.Group;projectileAnchor?:THREE.Object3D;update(motion:'idle'|'run',dt:number,rate?:number):void;play(motion:'attack'|'cast',ability?:Key):void;dispose():void}
+export interface ModelInstance {fall?(age:number):boolean;root:THREE.Group;projectileAnchor?:THREE.Object3D;update(motion:'idle'|'run',dt:number,rate?:number):void;play(motion:'attack'|'cast',ability?:Key):void;dispose():void}
 // Standalone builds embed GLBs. Avoid routing each multi-megabyte data URL
 // through the browser's networking process and its URL parser.
 async function readModel(url:string){
@@ -116,7 +116,24 @@ export class HeroModels {
       rollPivot.position.y=1.03/scale;grounded.position.y-=rollPivot.position.y;
     }
     let rollAge=Infinity;
-    return {root,projectileAnchor,update(motion,dt,rate){
+    const fallClip=t.gltf.animations.find(c=>c.name==='fall');
+    let deathMixer:THREE.AnimationMixer|undefined;
+    let previousAge=0;
+    return {root,projectileAnchor,fall(age){
+      if(!fallClip)return false;
+      if(!deathMixer){
+        rollPivot.rotation.x=0;rollPivot.scale.setScalar(1);
+        deathMixer=new THREE.AnimationMixer(scene);
+        const action=deathMixer.clipAction(fallClip);
+        action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;
+        action.reset().fadeIn(.10).play();
+      }
+      if(previousAge<fallClip.duration){
+        deathMixer.update(Math.max(0,age-previousAge));
+        previousAge=age;gear?.update(0);
+      }
+      return true;
+    },update(motion,dt,rate){
       animation.update(motion,dt,t.roster&&(hero==='ranger'||hero==='spark')?(rate??1)*.78:rate);
       gear?.update(dt);
       if(t.bundledRanger){
@@ -129,7 +146,7 @@ export class HeroModels {
       if(t.bundledRanger&&ability==='e'){rollAge=0;return;}
       animation.play(motion,gestures?.[ability??'attack']);
     },
-      dispose(){gear?.dispose();animation.dispose();scene.traverse(o=>{if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});root.removeFromParent();}};
+      dispose(){deathMixer?.stopAllAction();deathMixer?.uncacheRoot(scene);gear?.dispose();animation.dispose();scene.traverse(o=>{if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});root.removeFromParent();}};
   }
   dispose(){this.dead=true;this.templates.forEach(t=>disposeGLTF(t.gltf));this.templates.clear();Object.values(this.originals).forEach(art=>art.dispose());}
 }

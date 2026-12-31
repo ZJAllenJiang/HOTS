@@ -89,6 +89,10 @@ export class HeroShowcase {
     return azimuth;
   }
 
+  react(action:'attack'|'cast',key?:import('./contracts').Key){
+    this.model?.play(action,key);
+  }
+
   invalidate(hero: Hero) {
     if (hero === this.hero) this.clear();
   }

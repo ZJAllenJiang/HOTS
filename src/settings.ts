@@ -1,4 +1,4 @@
-export const BUILD_LABEL='GRAYHARBOR 06.0';
+export const BUILD_LABEL='GRAYHARBOR 07.1';
 export type Quality = 'low' | 'balanced' | 'high';
 export interface Settings {quality:Quality}
 export const QUALITY = {
