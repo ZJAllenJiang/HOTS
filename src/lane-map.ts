@@ -42,11 +42,8 @@ export function drawMap(canvas:HTMLCanvasElement,s:State){
   for(const u of s.units){
     const {x,y}=point(u);
     c.fillStyle=color[u.team];c.strokeStyle=color[u.team];
-    if(!u.alive){
-      if(u.kind==='hero'){
-        c.lineWidth=2;c.beginPath();c.moveTo(x-3,y-3);c.lineTo(x+3,y+3);c.moveTo(x+3,y-3);c.lineTo(x-3,y+3);c.stroke();
-      }
-    }else if(u.kind==='core'||u.kind==='tower'){
+    if(!u.alive)continue;
+    if(u.kind==='core'||u.kind==='tower'){
       c.save();c.translate(x,y);if(u.kind==='core')c.rotate(Math.PI/4);
       c.fillRect(-6,-6,12,12);c.fillStyle='#0b1525';c.fillRect(-3,-3,6,6);c.restore();
     }else if(u.kind!=='hero'){

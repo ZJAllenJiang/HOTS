@@ -1,4 +1,4 @@
-# Grayharbor 07.0 · ten playable heroes
+# Grayharbor 07.1 · ten playable heroes
 
 ## Build with Sylvara Lunamoth
 
