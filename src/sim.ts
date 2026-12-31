@@ -1,8 +1,10 @@
+import {attributes,kits,draft,spell} from './tide';
 import type {Command, Hero, Key, Mode, State, Unit} from './contracts';
 import {PROJECTILE_RULES, projectileContact} from './projectiles';
 
 export interface Ability {name:string;cost:number;cooldown:number;range:number;description:string}
 export const ABILITIES: Record<Hero,Record<Key,Ability>> = {
+  ...kits,
   bloom: {
     q:{name:'Thorn',cost:30,cooldown:4,range:12,description:'Deal 125 area damage.'},
     w:{name:'Moonflower',cost:55,cooldown:8,range:13,description:'Heal allied heroes for 260.'},
@@ -30,6 +32,7 @@ export const ABILITIES: Record<Hero,Record<Key,Ability>> = {
 };
 export function isProjectileCast(hero:Hero,key:Key){return key==='q'&&(hero==='ranger'||hero==='frost');}
 export function areaRadius(hero:Hero,key:Key){
+  const extra=spell(hero,key);if(extra)return extra.radius;
   if(hero==='bloom'&&key==='e')return 4;
   if(key==='e')return hero==='guardian'?6:0;
   if(isProjectileCast(hero,key))return 0;
@@ -42,7 +45,7 @@ export const TALENTS = [
 ] as const;
 
 export const PACING = Object.freeze({ firstWave: 12, waveInterval: 30, minionSpeed: 1.8,
-  minionHealth: 620, minionDamage: 14, minionHeroDamage: 8, minionAttackInterval: 1.65,
+  minionHealth: 320, minionDamage: 8, minionHeroDamage: 6, minionAttackInterval: 1.65,
   minionRange: 2.4, minionAggro: 8,
   towerHealth: 12000, coreHealth: 18000, aiCastInterval: 1.6 });
 export const FIXED_DT=.05;
@@ -50,6 +53,7 @@ export const BLOOM_STRIKE_TICKS=5;
 export const FROST_AREA_RULES=Object.freeze({telegraphTicks:7,telegraphSeconds:.35,damage:180,slowTicks:30,slowSeconds:1.5,slowMultiplier:.6});
 const accumulator = new WeakMap<State,number>();
 const stats:Record<Hero,{hp:number;mana:number;damage:number;range:number;speed:number}> = {
+  ...attributes,
   bloom:{hp:1700,mana:560,damage:58,range:7,speed:5.7},
   ranger:{hp:1800,mana:450,damage:82,range:8,speed:6},
   frost:{hp:1650,mana:550,damage:65,range:7.5,speed:5.6},
@@ -69,15 +73,15 @@ function addUnit(s:State, team:0|1,kind:Unit['kind'],hero:Hero,x:number,z:number
   s.units.push(u);return u;
 }
 
-export function createGame(mode:Mode,hero:Hero):State {
+export function createGame(mode:Mode,hero:Hero,fullRoster=true):State {
   const s:State={mode,time:0,tick:0,units:[],effects:[],damageEvents:[],nextDamageId:1,projectiles:[],pendingAreas:[],playerId:1,paused:false,winner:null,teams:[{xp:0,level:1,kills:0},{xp:0,level:1,kills:0}],talent:null,nextId:1,nextProjectileId:1,nextWave:PACING.firstWave};
   const player=addUnit(s,0,'hero',hero,mode==='training'?-10:-24,0);s.playerId=player.id;
   if(mode==='training'){
     addUnit(s,1,'dummy','guardian',0,0);addUnit(s,1,'dummy','guardian',7,-5);addUnit(s,1,'dummy','guardian',7,5);
   }else{
-    const roster:Hero[]=['guardian','ranger','frost','guardian'];
-    roster.forEach((h,i)=>addUnit(s,0,'hero',h,-24,[-6,-3,3,6][i]));
-    (['guardian','ranger','frost','guardian','ranger'] as Hero[]).forEach((h,i)=>addUnit(s,1,'hero',h,24,[-6,-3,0,3,6][i]));
+    const [allies,enemies]=fullRoster?draft(hero):[[hero,'guardian','ranger','frost','guardian'],['guardian','ranger','frost','guardian','ranger']] as Hero[][];
+    allies.slice(1).forEach((h,i)=>addUnit(s,0,'hero',h,-24,[-6,-3,3,6][i]));
+    enemies.forEach((h,i)=>addUnit(s,1,'hero',h,24,[-6,-3,0,3,6][i]));
     for(const team of [0,1] as const){const sign=team===0?-1:1;addUnit(s,team,'tower','guardian',sign*20,0);addUnit(s,team,'core','guardian',sign*30,0);}
   }
   return s;
@@ -108,14 +112,15 @@ function damage(s:State,source:Unit,target:Unit,amount:number,ability?:Key){
   else if(target.kind==='core'){s.winner=source.team;s.projectiles=[];s.pendingAreas=[];}
 }
 export function ultimateUnlocked(s:State,team:number){return s.mode==='training'||s.teams[team].level>=3;}
-export function castRejection(s:State,u:Unit,key:Key,x:number,z:number):'dead'|'cooldown'|'mana'|'locked'|'range'|'direction'|undefined {
+export function castRejection(s:State,u:Unit,key:Key,x:number,z:number):'dead'|'cooldown'|'mana'|'locked'|'range'|'direction'|'rooted'|undefined {
   const a=ABILITIES[u.hero][key];
   if(!u.alive)return 'dead';
   if(u.cooldowns[key]>1e-8)return 'cooldown';
   if(u.mana<a.cost)return 'mana';
   if(key==='r'&&!ultimateUnlocked(s,u.team))return 'locked';
   if(!Number.isFinite(x)||!Number.isFinite(z)||distance(u,{x,z})>a.range)return 'range';
-  if(isProjectileCast(u.hero,key)&&clamp(x,-35,35)===u.x&&clamp(z,-9,9)===u.z)return 'direction';
+  if(u.slowMultiplier===0&&(spell(u.hero,key)?.advance||(key==='e'&&(u.hero==='ranger'||u.hero==='frost'))))return 'rooted';
+  if((spell(u.hero,key)?.advance===-5||isProjectileCast(u.hero,key))&&clamp(x,-35,35)===u.x&&clamp(z,-9,9)===u.z)return 'direction';
 }
 export function castTarget(s:State,u:Unit,key:Key,x:number,z:number){
   if(castRejection(s,u,key,x,z))return;
@@ -132,6 +137,52 @@ function cast(s:State,u:Unit,key:Key,x:number,z:number):boolean {
   if(u.bloomStrike){delete u.bloomStrike;u.attackCooldown=0;}
   u.mana-=a.cost;u.cooldowns[key]=a.cooldown;
   u.visualAction={sequence:(u.visualAction?.sequence??0)+1,kind:'cast',time:s.time,x,z,ability:key};
+  const extra=spell(hero,key);
+  if(extra){
+    const origin={x:u.x,z:u.z};
+    const reposition=(v:Unit,px:number,pz:number)=>{
+      v.x=clamp(px,-35,35);v.z=clamp(pz,-9,9);v.positionEpoch=(v.positionEpoch??0)+1;
+    };
+    const reach=Math.hypot(dx,dz);
+    if(extra.advance){
+      const factor=extra.advance<0?extra.advance/Math.max(.001,reach):1;
+      reposition(u,u.x+dx*factor,u.z+dz*factor);
+      u.dest=null;u.target=null;delete u.playerOrder;
+    }
+    let touched=false;
+    for(const v of s.units){
+      if(!v.alive||distance(v,target)>extra.radius)continue;
+      if(v.team===u.team){
+        if(v.kind!=='hero')continue;
+        v.hp=Math.min(v.maxHp,v.hp+(extra.heal??0));
+        v.mana=Math.min(v.maxMana,v.mana+(extra.mana??0));
+        if(extra.cleanse){delete v.slowUntilTick;delete v.slowMultiplier;}
+        continue;
+      }
+      const mobile=v.kind!=='core'&&v.kind!=='tower';
+      if(mobile)touched=true;
+      const bonus=(reach>=9?extra.long??0:0)+(mobile&&v.hp<v.maxHp*.4?extra.execute??0:0);
+      if(extra.hit)damage(s,u,v,extra.hit+bonus,key);
+      if(!v.alive||!mobile)continue;
+      if(extra.shove){
+        const from=extra.shove<0?target:origin;
+        const d=distance(v,from);
+        const amount=Math.max(-d,extra.shove)/Math.max(d,.001);
+        reposition(v,v.x+(v.x-from.x)*amount,v.z+(v.z-from.z)*amount);
+      }
+      if(extra.slow){
+        const rate=extra.slow<0?0:.6;
+        if(rate<=(v.slowMultiplier??1)){
+          const until=s.tick+Math.round(Math.abs(extra.slow)/FIXED_DT);
+          v.slowUntilTick=v.slowMultiplier===rate?Math.max(v.slowUntilTick??0,until):until;
+          v.slowMultiplier=rate;
+        }
+      }
+    }
+    if(extra.drain&&(touched||hero==='bull'))u.hp=Math.min(u.maxHp,u.hp+extra.drain);
+    s.effects.push({x,z,radius:extra.radius,life:key==='r'?.85:.54,team:u.team,kind:extra.heal&&!extra.hit?'heal':key==='r'?'ultimate':'burst',hero,ability:key,sourceId:u.id,origin});
+    return true;
+  }
   if(key==='q'&&(hero==='ranger'||hero==='frost')){
     const aimDistance=Math.hypot(dx,dz);
     s.projectiles.push({
@@ -150,7 +201,7 @@ function cast(s:State,u:Unit,key:Key,x:number,z:number):boolean {
           unit.hp=Math.min(unit.maxHp,unit.hp+(key==='w'?260:450));
       }else if(key==='e'&&(unit.kind==='hero'||unit.kind==='minion'||unit.kind==='dummy')){
         unit.slowUntilTick=Math.max(unit.slowUntilTick??0,s.tick+FROST_AREA_RULES.slowTicks);
-        unit.slowMultiplier=FROST_AREA_RULES.slowMultiplier;
+        unit.slowMultiplier=Math.min(unit.slowMultiplier??1,FROST_AREA_RULES.slowMultiplier);
       }else if(key==='q'||key==='r')damage(s,u,unit,key==='q'?125:220,key);
     }
     const kind={q:'burst',w:'heal',e:'snare',r:'ultimate'}[key];
@@ -257,7 +308,7 @@ function advanceAreas(s:State){
       damage(s,source,target,FROST_AREA_RULES.damage,area.ability);
       if(target.alive&&(target.kind==='hero'||target.kind==='minion')){
         target.slowUntilTick=s.tick+FROST_AREA_RULES.slowTicks;
-        target.slowMultiplier=FROST_AREA_RULES.slowMultiplier;
+        target.slowMultiplier=Math.min(target.slowMultiplier??1,FROST_AREA_RULES.slowMultiplier);
       }
       if(s.winner!==null)return;
     }
@@ -344,7 +395,17 @@ function tick(s:State){
         // One successful decision per interval, never a whole kit in one tick.
         const choices:Key[]=u.hp<u.maxHp*.55?['e','r','q','w']:['r','q','w'];
         for(const key of choices){
-          if(cast(s,u,key,key==='e'?u.x:t.x,key==='e'?u.z:t.z)){
+          const info=spell(u.hero,key);
+          let aim=key==='e'&&!info?u:t;
+          if((info?.heal&&!info.hit)||(u.hero==='bloom'&&key==='w')||(u.hero==='guardian'&&key==='e')){
+            const hurt=s.units.filter(v=>v.alive&&v.kind==='hero'&&v.team===u.team&&distance(u,v)<=ABILITIES[u.hero][key].range&&
+              (v.maxHp-v.hp>=105||(info?.cleanse&&v.slowMultiplier!==undefined))).sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0];
+            if(!hurt)continue;
+            aim=hurt;
+          }
+          if(u.hero==='spark'&&key==='e'&&d>5)continue;
+          if(u.hero==='lynx'&&key==='r'&&t.hp>t.maxHp*.4)continue;
+          if(cast(s,u,key,aim.x,aim.z)){
             u.aiCastCooldown=PACING.aiCastInterval;break;
           }
         }

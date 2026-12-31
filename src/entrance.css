@@ -1,0 +1,88 @@
+/* Ten portraits share a single rail at desktop widths. */
+.lobby .hero-cards:has(>:nth-child(10)){grid-template-columns:repeat(10,minmax(0,1fr));gap:clamp(4px,.6vw,12px)}
+.hero-cards:has(>:nth-child(10)) .hero-card{display:block;padding:0;min-width:0;height:clamp(92px,13.9vh,160px);isolation:isolate;transition:.2s}
+.hero-cards:has(>:nth-child(10)) .hero-card:hover{transform:translateY(-4px);border-color:var(--hero-color)}
+.hero-cards:has(>:nth-child(10)) .card-portrait{position:absolute;inset:0;height:100%;width:100%;mask-image:linear-gradient(black 38%,transparent 94%);background:radial-gradient(ellipse at 50% 40%,color-mix(in srgb,var(--hero-color) 32%,transparent),transparent)}
+.hero-cards:has(>:nth-child(10)) .card-portrait img{position:absolute;inset:-6% 0 auto;width:100%;height:91%;object-fit:cover;object-position:50% 32%;clip-path:none}
+.hero-cards:has(>:nth-child(10)) .hero-card-copy{position:absolute;bottom:8%;left:0;width:100%;text-align:center;gap:3px;padding:0;background:linear-gradient(transparent,#05151ecc);text-shadow:0 1px 4px #000}
+.hero-cards:has(>:nth-child(10)) .hero-card-copy strong{font-size:clamp(11px,1vw,17px);letter-spacing:.07em}
+.hero-cards:has(>:nth-child(10)) .card-role{font-size:9px;letter-spacing:.1em;color:var(--hero-color)}
+.hero-cards:has(>:nth-child(10)) small,.hero-cards:has(>:nth-child(10)) .card-select{display:none}
+.hero-cards:has(>:nth-child(10)) .selected{box-shadow:inset 0 0 0 1px var(--hero-color);transform:translateY(-3px)}
+@media(min-width:901px){
+ .lobby:has([data-hero=bull]) .lobby-header{height:9vh;min-height:62px}
+ .lobby:has([data-hero=bull]) .lobby-main{min-height:395px;max-height:none}
+ .lobby:has([data-hero=bull]) .lobby-copy{padding-top:3.5vh}
+ .lobby:has([data-hero=bull]) .hero-select{padding:1.5vh 0 2vh}
+ .lobby:has([data-hero=bull]) .select-heading{margin-bottom:1.4vh}
+ .lobby:has([data-hero=bull]) .lobby-footer{min-height:42px}
+}
+@media(max-height:800px) and (min-width:901px){
+ .lobby:has([data-hero=bull]) h1{font-size:clamp(36px,6vh,51px);margin:14px 0}
+ .lobby:has([data-hero=bull]) .intro{margin:0 0 13px}
+ .lobby:has([data-hero=bull]) .mode-summary{padding:9px 14px;margin-bottom:10px}
+ .lobby:has([data-hero=bull]) .lobby-footer{display:none}
+}
+@media(max-width:900px){
+ .lobby .hero-cards:has(>:nth-child(10)){grid-template-columns:repeat(5,minmax(0,1fr))}
+ .hero-cards:has(>:nth-child(10)) .hero-card{height:90px}
+}
+body:has(.arrival) .desktop-settings{display:none}
+.arrival{--ink:var(--selected-color);position:absolute;inset:0;overflow:hidden;isolation:isolate;pointer-events:auto;color:#f3f5ef;background:radial-gradient(ellipse at 72% 40%,color-mix(in srgb,var(--ink) 22%,#10202a),transparent 52%),linear-gradient(117deg,#080f19,#142332 70%,#07101b);animation:cut-in .4s ease-out}
+.arrival::before,.arrival::after{content:'';position:absolute;pointer-events:none}
+.arrival::before{inset:0;background:repeating-linear-gradient(112deg,#ffffff08 0 1px,transparent 1px 4.5vw);mask-image:linear-gradient(90deg,transparent,#fff)}
+.arrival::after{width:49vw;height:49vw;top:40%;left:71%;border:1px solid #ffffff3b;border-radius:50%;outline:1px dashed #ffffff44;outline-offset:-2vw;transform:translate(-50%,-50%);z-index:-1}
+.arrival .slash{position:absolute;inset:-10% 16% -10% 58%;transform:skewX(-22deg);background:linear-gradient(180deg,var(--ink),transparent 91%);opacity:.82;border-left:3px solid var(--ink);box-shadow:-.7vw 0 #101d28,-.9vw 0 var(--ink);animation:banner .75s cubic-bezier(.14,.8,.24,1) both}
+.arrival .serial{position:absolute;top:42%;right:0;transform:translateY(-50%) skewX(-12deg);font:bold min(59vw,72vh)/1 Arial;letter-spacing:-.07em;color:transparent;-webkit-text-stroke:1.4px #ffffff55}
+.arrival header,.arrival footer{position:absolute;left:5.5%;right:5.5%;display:flex;align-items:center;z-index:3}
+.arrival header{top:4.5%;font-size:clamp(10px,.95vw,18px);letter-spacing:.19em;gap:14px}
+.arrival header svg{width:34px;color:var(--ink)}
+.arrival header span{color:#c6d4dc;font-size:.85em}
+.arrival button{margin-left:auto;padding:10px 16px;border:1px solid #ffffff66;color:white;background:#081520a6;font-size:12px}
+.arrival button:focus{outline:none}
+.arrival button:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
+.arrival .reveal{position:absolute;inset:1% 1% 14% 40%;pointer-events:none;mask-image:linear-gradient(black 85%,transparent)}
+.arrival .reveal>img,.arrival #live-hero{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 12px 23px #01081066)}
+.arrival .has-live-hero>img{display:none}
+.arrival article{position:absolute;left:6%;top:43%;transform:translateY(-50%);width:42%;animation:credit .6s .12s both}
+.arrival .serial-label{font:bold clamp(11px,1vw,19px) monospace;color:var(--ink);letter-spacing:.24em}
+.arrival h1{font-size:min(8.4vw,14vh);line-height:1.12;letter-spacing:.015em;font-weight:950;transform:skew(-9deg);margin:2.7vh 0 1vh -1%;white-space:nowrap}
+.arrival article strong{font:italic 900 clamp(12px,1.8vw,36px)/1.2 Arial;color:var(--ink);letter-spacing:.17em}
+.arrival article p{max-width:31em;color:#cfdae1;line-height:1.95;letter-spacing:.065em;font-size:clamp(12px,1.03vw,19px);margin:3vh 0}
+.kit{display:flex;gap:1.1vw;flex-wrap:wrap;font-size:clamp(10px,.88vw,17px);white-space:nowrap}
+.kit b{display:inline-block;margin-right:.45vw;font:700 1.14em monospace;color:var(--ink);border:1px solid currentColor;padding:.25em .45em}
+.arrival footer{bottom:4.8%;flex-direction:column;background:linear-gradient(transparent,#0c182449)}
+.arrival .draft{display:flex;align-items:center;justify-content:center;width:100%;gap:2.1vw;margin-bottom:3vh}
+.squad{display:flex;gap:.56vw;align-items:center;color:#78dff5}
+.squad:last-child{flex-direction:row-reverse;color:#ff8e88}
+.squad span,.draft i{font-size:clamp(11px,1vw,17px);letter-spacing:.2em}
+.squad>div{position:relative;width:min(6.3vw,11vh);height:min(5.2vw,9.5vh);background:linear-gradient(165deg,#324450,#111e2b);border-bottom:2px solid currentColor;overflow:hidden;animation:cut-in .5s .35s both}
+.squad img.roster-portrait{width:100%;height:100%;object-fit:cover;object-position:50% 25%}
+.squad small{position:absolute;inset:auto 0 0;text-align:center;background:linear-gradient(transparent,#05101bf7 48%);font-size:clamp(9px,.76vw,14px);color:white;padding:12% 0 4%}
+.squad .you{outline:2px solid var(--ink);outline-offset:2px}
+.load-caption{display:flex;justify-content:space-between;width:100%;font-size:12px;letter-spacing:.16em;color:#c7d5dd}
+.load-line{margin-top:1.4vh;width:100%;height:3px;background:#ffffff29}
+.load-line div{background:var(--ink);height:100%;box-shadow:0 0 14px var(--ink);transition:width .3s}
+@keyframes banner{from{transform:skewX(-22deg) translateY(-100%)}}
+@keyframes cut-in{from{opacity:0}}
+@keyframes credit{from{opacity:0;transform:translate(-12%,-50%)}}
+@media(max-aspect-ratio:1/1){
+ .arrival header span,.squad span,.squad small{display:none}
+ .arrival article{top:57%;width:88%}
+ .arrival .reveal{inset:7% 0 48% 23%}
+ .arrival h1{font-size:11vw;margin:1vh 0}
+ .arrival .draft{gap:2vw}
+ .squad>div{width:7.4vw;height:8vw}
+ .arrival article p{margin:1.4vh 0}
+ .load-caption{font-size:10px}
+}
+@media(max-height:520px){.arrival article p,.squad small{display:none}.arrival .kit{margin-top:12px}.arrival header{top:2%}}
+@media(prefers-reduced-motion:reduce){.arrival *,.arrival{animation:none!important;transition:none!important}}
+body:has(#ui.is-lobby) .desktop-settings{top:max(12px,calc(4.5vh - 17px));right:5.6vw;bottom:auto}
+body:has(#ui.is-lobby) .settings-body{top:46px;bottom:auto}
+body:has(#ui.is-lobby) .desktop-settings>summary{padding:5px 12px;background:#101e2b;font-size:12px}
+.lobby .build-label{margin-right:116px}
+.lobby .hero-cards:has(>:nth-child(10)) .hero-card-copy{bottom:0;padding:12px 0 8px;background:linear-gradient(transparent,#071623e6 40%,#091722)}
+.hero-cards:has(>:nth-child(10)) .card-role{font-size:10px}
+@media(max-width:1000px){.lobby .build-label{display:none}}
+@media(max-width:620px){body:has(#ui.is-lobby) .desktop-settings{top:6px;right:8px}body:has(#ui.is-lobby) .desktop-settings>summary{font-size:10px;padding:3px}}

@@ -1,4 +1,4 @@
-export interface StudioView { yaw?: number; close: boolean }
+export interface StudioView { intro?:number; yaw?: number; close: boolean }
 
 export function mountStudioControls(host:HTMLElement, signal:AbortSignal) {
   const view:StudioView = {close:false};

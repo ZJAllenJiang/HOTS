@@ -1,4 +1,6 @@
 import './style.css';
+import './entrance.css';
+import {fullRoster} from './ui';
 import {FIXED_DT,castRejection,createGame,command,step} from './sim';
 import {createRenderer} from './render';
 import {mountUI} from './ui';
@@ -38,8 +40,9 @@ let steeringPointer:{id:number;buttons:number}|undefined;
 function stopSteering(){steeringPointer=undefined;}
 let armed:Key|null=null;
 const active=()=>graphicsReady&&!root.classList.contains('is-lobby')&&!state.paused&&state.winner===null;
-function start(m:Mode,h:Hero){if(!graphicsReady)return;stopSteering();acc=0;mode=m;hero=h;state=createGame(m,h);state.paused=false;armed=null;pointer=undefined;pointerOnField=false;ui.showCastFeedback();}
-const ui=mountUI(root,{start,pause:()=>{if(graphicsReady){stopSteering();state.paused=!state.paused;armed=null;ui.showCastFeedback();}},cast:key=>{if(active()){armed=armed===key?null:key;ui.showCastFeedback();}},talent:index=>command(state,{type:'talent',index}),reset:()=>start(mode,hero)});
+function start(m:Mode,h:Hero){if(!graphicsReady)return;stopSteering();acc=0;mode=m;hero=h;state=createGame(m,h,fullRoster);state.paused=false;armed=null;pointer=undefined;pointerOnField=false;ui.showCastFeedback();
+  renderer?.update(state,0);ui.update(state);last=performance.now();}
+const ui=mountUI(root,{prepare:(heroes,progress)=>renderer!.prepare(heroes,progress),start,pause:()=>{if(graphicsReady){stopSteering();state.paused=!state.paused;armed=null;ui.showCastFeedback();}},cast:key=>{if(active()){armed=armed===key?null:key;ui.showCastFeedback();}},talent:index=>command(state,{type:'talent',index}),reset:()=>start(mode,hero)});
 
 const rejectionText={
   dead:'重生后才能施法',
@@ -47,6 +50,7 @@ const rejectionText={
   mana:'法力不足',
   locked:'终极技能在团队等级 3 解锁',
   range:'目标超出技能射程',
+  rooted:'定身期间无法位移',
   direction:'请瞄准英雄身外的位置',
 };
 function castAt(key:Key,point:{x:number;z:number}){
@@ -76,17 +80,17 @@ game.addEventListener('pointermove',e=>{
 for(const type of ['pointerup','pointercancel','blur'])window.addEventListener(type,stopSteering,{signal});
 game.addEventListener('pointerleave',()=>{stopSteering();pointerOnField=false;},{signal});
 game.addEventListener('pointerdown',e=>{
- if(!active()||!renderer||![0,2].includes(e.button))return;
+ if(!active()||!renderer||!isMoveClick(e.button))return;
  stopSteering();e.preventDefault();pointer={x:e.clientX,y:e.clientY};pointerOnField=true;
  const aim=renderer.pick(pointer.x,pointer.y);
- if(armed&&e.button===0&&!e.ctrlKey){
+ if(armed&&e.button===0){
    if(castAt(armed,aim))armed=null;
    return;
  }
  armed=null;
  const enemy=state.units.filter(u=>u.team===1&&u.alive&&Math.hypot(u.x-aim.x,u.z-aim.z)<1.5).sort((a,b)=>Math.hypot(a.x-aim.x,a.z-aim.z)-Math.hypot(b.x-aim.x,b.z-aim.z))[0];
  if(enemy)command(state,{type:'attack',id:enemy.id});
- else if(isMoveClick(e.button,e.ctrlKey,e.pointerType,settings.controls)){
+ else{
    if(e.pointerType==='mouse')steeringPointer={id:e.pointerId,buttons:e.button===2?2:1};
    command(state,{type:'move',...aim});
  }

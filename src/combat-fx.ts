@@ -8,6 +8,12 @@ const BASIC_ATTACK_LIMIT = 10;
 const TEAM_COLOR = [0x56dcff, 0xff7690] as const;
 const LEGACY_ABILITIES: Partial<Record<string, Key>> = { shot: 'q', burst: 'w', heal: 'e', ultimate: 'r' };
 const PALETTE: Record<Hero, { color: number; highlight: number; shadow: number }> = {
+  sun:{color:0xffdb54,highlight:0xffffda,shadow:0x845114},
+  bull:{color:0xff6524,highlight:0xffd496,shadow:0x561828},
+  spark:{color:0xff3fb7,highlight:0xffdeec,shadow:0x430f4d},
+  oak:{color:0x89da54,highlight:0xe3ffa1,shadow:0x10431f},
+  lynx:{color:0x38ffcd,highlight:0xccfff0,shadow:0x0a4041},
+  ember:{color:0xff971d,highlight:0xffe1ae,shadow:0x63210a},
   frost: { color: 0x66afff, highlight: 0xe8fcff, shadow: 0x21165e },
   ranger: { color: 0x3cf5cc, highlight: 0xfff2b8, shadow: 0x062e39 },
   bloom: { color: 0xe98aff, highlight: 0xfff2dc, shadow: 0x531862 },
@@ -110,7 +116,7 @@ function attack(root:THREE.Group, geo:Geometries, mats:Materials, effect:Effect)
 }
 
 function impact(root:THREE.Group, geo:Geometries, mats:Materials, effect:Effect, hero:Hero, radius:number):Animate {
-  const slam=hero==='guardian';
+  const slam=hero==='guardian'||hero==='bull'||hero==='ember';
   const ice=hero==='frost';
   const direction=effect.origin?Math.atan2(effect.z-effect.origin.z,effect.x-effect.origin.x):0;
   const crest=ground(root,geo.wave,slam?mats.team:mats.color,radius,.05);
@@ -160,7 +166,7 @@ function telegraph(root:THREE.Group, geo:Geometries, mats:Materials, radius:numb
 }
 
 function area(root:THREE.Group, geo:Geometries, mats:Materials, hero:Hero, radius:number, ultimate:boolean):Animate {
-  const ice=hero==='frost', rain=hero==='ranger';
+  const ice=hero==='frost'||hero==='lynx', rain=hero==='ranger'||hero==='spark';
   const edge=ground(root,geo.edge,mats.team,radius,.062);
   edge.name='area-edge';
   const pool=ground(root,geo.wash,mats.shadow,radius,.012);
@@ -232,7 +238,7 @@ function area(root:THREE.Group, geo:Geometries, mats:Materials, hero:Hero, radiu
 }
 
 function utility(root:THREE.Group, geo:Geometries, mats:Materials, effect:Effect, hero:Hero, radius:number):Animate {
-  const heal=hero==='guardian'||(hero==='bloom'&&effect.kind==='heal');
+  const heal=effect.kind==='heal'&&!['ranger','frost'].includes(hero)||hero==='guardian'||(hero==='bloom'&&effect.kind==='heal');
   const rim=ground(root,heal?geo.edge:geo.wave,mats.team,radius,.04);
   const spiral=ground(root,geo.currents,mats.color,radius,.06);
   const dust=mesh(root,heal?geo.healing:geo.dust,mats.highlight);
@@ -334,6 +340,8 @@ export class CombatFx {
     let animate: Animate;
     if (effect.kind === 'telegraph') {
       animate = telegraph(root, this.geometries, mats, radius);
+    } else if(effect.kind==='heal'&&(hero==='sun'||hero==='oak')){
+      animate=utility(root,this.geometries,mats,effect,hero,radius);
     } else if(hero==='bloom'&&ability==='w'){
       animate=utility(root,this.geometries,mats,effect,hero,radius);
     } else if(hero==='bloom'&&ability==='q'){

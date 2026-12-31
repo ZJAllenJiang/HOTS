@@ -1,3 +1,5 @@
+declare const __LINEUP__:Record<import('./contracts').NewHero|'ranger'|'guardian'|'frost',typeof __MOONBLOOM__>;
+export const lineup=__LINEUP__;
 declare const __MOONBLOOM__: {model:string;portrait:string;full:string}|null;
 export const moonbloom=__MOONBLOOM__;
 /** Source model and portrait for every Grayharbor Pathfinder entry point. */
@@ -9,16 +11,30 @@ export const PATHFINDER_ART = {
 } as const;
 
 export const HERO_PORTRAITS = {
+  bull:lineup.bull?.portrait??'',
+  sun:lineup.sun?.portrait??'',
+  oak:lineup.oak?.portrait??'',
+  spark:lineup.spark?.portrait??'',
+  lynx:lineup.lynx?.portrait??'',
+  ember:lineup.ember?.portrait??'',
+
   bloom: moonbloom?.portrait ?? "",
-  ranger: PATHFINDER_ART.portrait,
-  frost: '/models/grayharbor/frost.webp',
-  guardian: '/models/grayharbor/guardian.webp',
+  ranger: lineup.ranger?.portrait ?? PATHFINDER_ART.portrait,
+  frost: lineup.frost?.portrait ?? '/models/grayharbor/frost.webp',
+  guardian: lineup.guardian?.portrait ?? '/models/grayharbor/guardian.webp',
 } as const;
 
 /** Static full-body views for devices without a WebGL context. */
 export const HERO_FULL_VIEWS = {
+  bull:lineup.bull?.full??'',
+  sun:lineup.sun?.full??'',
+  oak:lineup.oak?.full??'',
+  spark:lineup.spark?.full??'',
+  lynx:lineup.lynx?.full??'',
+  ember:lineup.ember?.full??'',
+
   bloom: moonbloom?.full ?? "",
-  ranger: '/models/grayharbor/ranger-full.webp',
-  frost: '/models/grayharbor/frost-full.webp',
-  guardian: '/models/grayharbor/guardian-full.webp',
+  ranger: lineup.ranger?.full ?? '/models/grayharbor/ranger-full.webp',
+  frost: lineup.frost?.full ?? '/models/grayharbor/frost-full.webp',
+  guardian: lineup.guardian?.full ?? '/models/grayharbor/guardian-full.webp',
 } as const;

@@ -1,7 +1,6 @@
-export const BUILD_LABEL='GRAYHARBOR 04.2';
+export const BUILD_LABEL='GRAYHARBOR 06.0';
 export type Quality = 'low' | 'balanced' | 'high';
-export type ControlMode = 'mouse' | 'trackpad';
-export interface Settings {quality:Quality;controls:ControlMode}
+export interface Settings {quality:Quality}
 export const QUALITY = {
   low: {pixelRatio:1,shadows:false,shadowSize:512},
   balanced: {pixelRatio:1.5,shadows:true,shadowSize:1024},
@@ -10,14 +9,13 @@ export const QUALITY = {
 export function readSettings():Settings {
   try {
     const data=JSON.parse(localStorage.getItem('hots-desktop-settings')??'{}');
-    return {quality:['low','balanced','high'].includes(data.quality)?data.quality:'balanced',
-      controls:data.controls==='trackpad'?'trackpad':'mouse'};
-  } catch {return {quality:'balanced',controls:'mouse'};}
+    return {quality:['low','balanced','high'].includes(data.quality)?data.quality:'balanced'};
+  } catch {return {quality:'balanced'};}
 }
 export function saveSettings(settings:Settings){try{localStorage.setItem('hots-desktop-settings',JSON.stringify(settings));}catch{/* Private browsing can reject storage. */}}
 export function wheelPixels(delta:number,mode:number){return Math.max(-100,Math.min(100,delta*(mode===1?16:mode===2?400:1)));}
-export function isMoveClick(button:number,ctrlKey:boolean,pointerType:string,mode:ControlMode){
-  return button===2||(button===0&&(ctrlKey||pointerType==='touch'||mode==='trackpad'));
+export function isMoveClick(button:number){
+  return button===2||button===0;
 }
 
 // Only balanced mode can change resolution. Each sample covers at least a
