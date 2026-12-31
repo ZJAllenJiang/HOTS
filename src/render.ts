@@ -1,3 +1,4 @@
+import {BattlePortrait} from './battle-portrait';
 import {spell} from './tide';
 import {createHarborGround} from './harbor-ground';
 import {CombatFx} from './combat-fx';
@@ -171,9 +172,10 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
   const slowGeometry = geo(new THREE.RingGeometry(.88,1.04,6));
   const slowMaterial = new THREE.MeshBasicMaterial({color:0xb8f1ff,transparent:true,opacity:.84,depthWrite:false,toneMapped:false});
   const showcase = new HeroShowcase();
+  const portrait=new BattlePortrait();
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const models=new HeroModels(hero=>{
-    showcase.invalidate(hero);
+    showcase.invalidate(hero);portrait.invalidate(hero);
     for(const [id,v] of visuals)if(v.hero===hero&&(v.kind==='hero'||v.kind==='dummy')){v.model?.dispose();scene.remove(v.root);visuals.delete(id);}
   });
   const jobs=new Map<Hero,Promise<void>>();
@@ -394,6 +396,21 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       let v = visuals.get(u.id);
       if (v && (v.kind !== u.kind || v.hero !== u.hero || (!v.wasAlive && u.alive))) { v.model?.dispose(); scene.remove(v.root); visuals.delete(u.id); v = undefined; }
       if (!v) { v = makeUnit(u); visuals.set(u.id, v); }
+      if(!u.alive&&u.kind==='hero'){
+        const age=reducedMotion.matches?2:Math.max(0,s.time-(u.fallenAt??s.time)+tickFraction*FIXED_DT);
+        if(v.wasAlive){
+          v.wasAlive=false;
+          v.root.position.set(u.x,0,u.z);
+          v.root.children.forEach(child=>child.visible=child===v!.body);
+          v.body.rotation.z=0;
+        }
+        if(!v.model?.fall?.(age)){
+          const t=Math.min(1,age/.85);
+          v.body.rotation.x=-Math.PI*.5*t*t;
+          v.body.position.y=.37*t;
+        }
+        continue;
+      }
       v.root.visible = u.alive;
       v.wasAlive = u.alive;
       if (!u.alive) {v.actionSequence=u.visualAction?.sequence;continue;}
@@ -490,6 +507,7 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
     camera.updateMatrixWorld();
     damageNumbers.update(s.damageEvents,s.time,frame,camera,container.clientWidth,container.clientHeight);
     renderer.render(scene, camera);
+    if(player)portrait.update(models,player,s.time,reducedMotion.matches);
   }
   return {
     update,
@@ -506,6 +524,6 @@ export function createRenderer(container: HTMLElement,quality:Quality='balanced'
       return { x: THREE.MathUtils.clamp(intersection.x, -36, 36), z: THREE.MathUtils.clamp(intersection.z, -8, 8) };
     },
     zoom(delta) { distance = THREE.MathUtils.clamp(distance + delta * .018, 28, 65); },
-    dispose() { disposed = true; tower?.dispose(); abilityAim.dispose(); projectileView.dispose(); combatFx.dispose(); damageNumbers.dispose(); laneMinions.dispose(); showcase.dispose(); visuals.forEach(v=>v.model?.dispose()); models.dispose(); bloomMaterials.forEach(m=>m.dispose()); observer.disconnect(); groundArt.dispose(); keyline.dispose(); brass.dispose(); leaves.dispose(); rocks.dispose(); geometries.forEach(g => g.dispose()); mats.forEach(m => m.dispose()); [hpBg, hpAlly, hpEnemy, manaMaterial, hitMaterial, slowMaterial].forEach(m => m.dispose()); renderer.dispose(); renderer.domElement.remove(); }
+    dispose() { disposed = true; tower?.dispose(); abilityAim.dispose(); projectileView.dispose(); combatFx.dispose(); damageNumbers.dispose(); laneMinions.dispose(); portrait.dispose();showcase.dispose(); visuals.forEach(v=>v.model?.dispose()); models.dispose(); bloomMaterials.forEach(m=>m.dispose()); observer.disconnect(); groundArt.dispose(); keyline.dispose(); brass.dispose(); leaves.dispose(); rocks.dispose(); geometries.forEach(g => g.dispose()); mats.forEach(m => m.dispose()); [hpBg, hpAlly, hpEnemy, manaMaterial, hitMaterial, slowMaterial].forEach(m => m.dispose()); renderer.dispose(); renderer.domElement.remove(); }
   };
 }

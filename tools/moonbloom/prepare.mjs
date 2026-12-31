@@ -116,6 +116,7 @@ const bytes=process.argv[2]&&process.argv[2]!=='-'?await readFile(process.argv[2
 if(createHash('sha256').update(bytes).digest('hex')!==(spec?.hash??'7110e4fb7d5f1e36ca4cdb689514df43fcf9d7a166ccfdcbd5b62d7bbcd51cec'))throw Error('Unexpected hero GLB revision');
 const io=new NodeIO(), doc=await io.readBinary(bytes);
 const clips=spec?new Map(spec.clips.map((clip,i)=>[clip,[['idle','run','attack','cast','nova'][i],[0,0,.64,.7,1][i]]])):new Map([['magic_idle',['idle',0]],['standard_run',['run',0]],['magic_1h_forward',['attack',.77]],['magic_heal',['cast',.94]],['magic_2h_blast',['nova',1.18]]]);
+clips.set('falling_back_death',['fall',1.05]);
 for(const a of doc.getRoot().listAnimations()){
   const spec=clips.get(a.getName());
   if(!spec){a.listChannels().forEach(c=>c.dispose());a.listSamplers().forEach(s=>s.dispose());a.dispose();continue;}

@@ -6,7 +6,7 @@ TypeScript + Three.js 的单线战斗开发原型。这是使用原创英雄和�
 
 ## 灰港潮汐 · 试玩
 
-[公开试玩](https://hots-aram-lab.zjallenjiang.chatgpt.site) 和 06.0 单文件版内含十名英雄。5v5 中每个角色只出现一次，每队各有一个前排、辅助、射手、控场和近战输出。训练场开放全部技能。选人后入场镜头展示英雄、操作提示与技能。Enter、空格或 Esc 可跳过动画，模型加载完成后进入战场。
+[公开试玩](https://hots-aram-lab.zjallenjiang.chatgpt.site) 和 07.0 单文件版内含十名英雄。5v5 中每个角色只出现一次，每队各有一个前排、辅助、射手、控场和近战输出。训练场开放全部技能。选人后入场镜头展示英雄、操作提示与技能。Enter、空格或 Esc 可跳过动画，模型加载完成后进入战场。
 
 源码不附带 OpenGame 模型。先按[资源准备步骤](tools/moonbloom/README.md)生成素材，运行 `npm run build:offline`，在桌面浏览器打开 `dist-offline/hots-aram-offline.html`。没有素材时保留三英雄开发版。实时旋转和战场需要 WebGL 2。在大厅左右拖动角色或用箭头切换角度，点击「近看」检查装备，「复位」恢复默认镜头。
 
@@ -48,7 +48,7 @@ npm run build
 
 3D 视觉与手感验收需要素材、动画和实机性能证据。人机首版需要完整的技能与天赋验证。联机首版需要权威服务器与多客户端测试。
 
-仓库 MIT LICENSE 适用于项目原创代码/文档；第三方依赖与外部素材分别遵守其许可。06.0 试玩使用 OpenGame 角色和自制装备，详见 [模型构建说明](tools/moonbloom/README.md)。
+仓库 MIT LICENSE 适用于项目原创代码/文档；第三方依赖与外部素材分别遵守其许可。07.0 试玩使用 OpenGame 角色和自制装备，详见 [模型构建说明](tools/moonbloom/README.md)。
 
 ## 3D 修正进度
 

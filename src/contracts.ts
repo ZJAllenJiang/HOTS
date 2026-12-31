@@ -6,6 +6,7 @@ export type Key = 'q'|'w'|'e'|'r';
 export interface VisualAction {sequence:number;kind:'attack'|'cast';time:number;x:number;z:number;ability?:Key}
 export interface CastAim {key:Key;x:number;z:number}
 export interface Unit {
+  fallenAt?:number;
   bloomStrike?:{targetId:number;readyTick:number};
   playerOrder?:'attack'|'hold';
    slowUntilTick?:number;slowMultiplier?:number;positionEpoch?:number;visualAction?:VisualAction;id:number;team:0|1;kind:'hero'|'minion'|'tower'|'core'|'dummy';hero:Hero;x:number;z:number;hp:number;maxHp:number;mana:number;maxMana:number;alive:boolean;respawn:number;cooldowns:Record<Key,number>;target:number|null;dest:{x:number;z:number}|null;attackCooldown:number;aiCastCooldown:number;kills:number;deaths:number;}

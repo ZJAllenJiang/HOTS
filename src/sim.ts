@@ -44,10 +44,17 @@ export const TALENTS = [
   {name:'Fortitude',description:'Gain 25% maximum health and restore it.'},
 ] as const;
 
+export const attackSeconds:Record<Hero,number>={
+  lynx:1.35,spark:1.4,ranger:1.45,ember:1.45,frost:1.55,sun:1.55,
+  bloom:1.6,guardian:1.65,oak:1.7,bull:1.75,
+};
+export function basicInterval(hero:Hero,tempo=false){
+  return Math.round(attackSeconds[hero]*(tempo?.70:1)*20)/20;
+}
 export const PACING = Object.freeze({ firstWave: 12, waveInterval: 30, minionSpeed: 1.8,
   minionHealth: 320, minionDamage: 8, minionHeroDamage: 6, minionAttackInterval: 1.65,
   minionRange: 2.4, minionAggro: 8,
-  towerHealth: 12000, coreHealth: 18000, aiCastInterval: 1.6 });
+  towerHealth: 12000, coreHealth: 18000, aiCastInterval: 2.1 });
 export const FIXED_DT=.05;
 export const BLOOM_STRIKE_TICKS=5;
 export const FROST_AREA_RULES=Object.freeze({telegraphTicks:7,telegraphSeconds:.35,damage:180,slowTicks:30,slowSeconds:1.5,slowMultiplier:.6});
@@ -103,6 +110,7 @@ function damage(s:State,source:Unit,target:Unit,amount:number,ability?:Key){
   }
   if(target.hp>0)return;
   delete target.bloomStrike;
+  if(target.kind==='hero')target.fallenAt=s.time;
   target.alive=false;delete target.playerOrder;delete target.slowUntilTick;delete target.slowMultiplier;target.target=null;target.dest=null;target.deaths++;
   if(target.kind==='hero'){
     source.kills++;s.teams[source.team].kills++;target.respawn=8+Math.floor(s.time/60)*2;grantXP(s,source.team,160);
@@ -355,7 +363,7 @@ function tick(s:State){
     if(!u.alive){
       if(u.kind==='hero'||u.kind==='dummy'){
         u.respawn=Math.max(0,u.respawn-FIXED_DT);
-        if(u.respawn<=1e-8){u.alive=true;u.hp=u.maxHp;u.mana=u.maxMana;u.cooldowns=zeros();u.attackCooldown=0;if(u.kind==='hero'){u.positionEpoch=(u.positionEpoch??0)+1;u.x=u.team===0?-24:24;u.z=u.id===s.playerId?0:((u.id%5)-2)*2;}}
+        if(u.respawn<=1e-8){u.alive=true;delete u.fallenAt;delete u.visualAction;u.hp=u.maxHp;u.mana=u.maxMana;u.cooldowns=zeros();u.attackCooldown=0;if(u.kind==='hero'){u.positionEpoch=(u.positionEpoch??0)+1;u.x=u.team===0?-24:24;u.z=u.id===s.playerId?0:((u.id%5)-2)*2;}}
       }continue;
     }
     for(const key of keys)u.cooldowns[key]=u.cooldowns[key]<=FIXED_DT+1e-8?0:u.cooldowns[key]-FIXED_DT;
@@ -416,14 +424,14 @@ function tick(s:State){
           if(last?.kind==='cast'&&s.time-last.time<(last.ability==='r' ? .55 : .32))continue;
           u.bloomStrike={targetId:t.id,readyTick:s.tick+BLOOM_STRIKE_TICKS};
           u.visualAction={sequence:(last?.sequence??0)+1,kind:'attack',time:s.time,x:t.x,z:t.z};
-          u.attackCooldown=s.talent===1&&player ? .7 : 1;
+          u.attackCooldown=basicInterval(u.hero,s.talent===1&&player);
           continue;
         }
         // Preserve a just-accepted cast when AI also attacks in the same render interval.
         if((u.visualAction?.kind!=='cast'||s.time-u.visualAction.time>.15)&&!s.pendingAreas.some(area=>area.sourceId===u.id))
           u.visualAction={sequence:(u.visualAction?.sequence??0)+1,kind:'attack',time:s.time,x:t.x,z:t.z};
         damage(s,u,t,u.kind==='tower'?70:u.kind==='core'?60:u.kind==='minion'?PACING.minionDamage:stats[u.hero].damage);
-        u.attackCooldown=u.kind==='hero'?(s.talent===1&&player ? .7 : 1):u.kind==='minion'?PACING.minionAttackInterval:1;
+        u.attackCooldown=u.kind==='hero'?basicInterval(u.hero,s.talent===1&&player):u.kind==='minion'?PACING.minionAttackInterval:1;
         s.effects.push({x:t.x,z:t.z,radius:.5,life:.15,team:u.team,kind:'attack',
           sourceId:u.id,origin:{x:u.x,z:u.z},
           ...(u.kind==='hero'?{hero:u.hero}:u.kind==='minion'?{minionAttack:true}:{})});
